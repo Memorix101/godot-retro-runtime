@@ -1,4 +1,3 @@
-/* Spelunky Classic port for godot4-retro (640x480). */
 #ifndef SPELUNKY_H
 #define SPELUNKY_H
 

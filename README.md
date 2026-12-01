@@ -5,14 +5,9 @@ A small game runtime in C for retro consoles, with the stock Godot 4 editor as i
 
 ![](/github/editor.png)
 
-```
-Godot editor (stock)                         Target
-+---------------------------+                +-----------------------------+
-| scenes, inspector, signals|                | game components (C)         |
-| addon: exporter + bakers  | -- package --> | runtime core (portable C)   |
-+---------------------------+                | platform layer (per target) |
-                                             +-----------------------------+
-```
+<p align="center">
+  <img src="github/godot_retro_runtime_editor_to_target.svg">
+</p>
 
 Game logic is written in C as components. Each component has a tiny placeholder script in
 the Godot project, so that it can be attached to a node and its fields show in the

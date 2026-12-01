@@ -1,4 +1,4 @@
-/* Spelunky Classic entities: player physics, weapons, items, traps, enemies, Olmec, and FX. */
+/* entities: player physics, weapons, items, traps, enemies, Olmec, and FX. */
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
