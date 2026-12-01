@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1360" height="660" viewBox="0 0 680 330">
+<title>Godot Retro Runtime: editor to target</title>
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="#888780" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker>
+<style>
+text { font-family: "Inter", "Segoe UI", "Helvetica Neue", Arial, sans-serif; text-anchor: middle; dominant-baseline: central; }
+.th { font-size: 14px; font-weight: 500; }
+.ts { font-size: 12px; font-weight: 400; }
+.label { fill: #2C2C2A; text-anchor: start; }
+.arr { stroke: #888780; stroke-width: 1.5; fill: none; }
+.purple rect { fill: #EEEDFE; stroke: #534AB7; stroke-width: 0.5; }
+.purple .th { fill: #3C3489; } .purple .ts { fill: #534AB7; }
+.teal rect { fill: #E1F5EE; stroke: #0F6E56; stroke-width: 0.5; }
+.teal .th { fill: #085041; } .teal .ts { fill: #0F6E56; }
+</style>
+</defs>
+<rect x="0" y="0" width="680" height="330" fill="#FFFFFF"/>
+
+<rect x="40" y="40" width="240" height="252" rx="12" fill="none" stroke="#B4B2A9" stroke-width="0.5" stroke-dasharray="4 4"/>
+<text class="th label" x="56" y="62">Godot editor (stock)</text>
+
+<g class="purple"><rect x="56" y="114" width="208" height="56" rx="8"/>
+<text class="th" x="160" y="132">Editor</text><text class="ts" x="160" y="152">scenes, inspector, signals</text></g>
+<g class="purple"><rect x="56" y="182" width="208" height="56" rx="8"/>
+<text class="th" x="160" y="200">Addon</text><text class="ts" x="160" y="220">exporter + bakers</text></g>
+
+<text class="ts" x="340" y="164" fill="#5F5E5A">package</text>
+<line x1="280" y1="182" x2="398" y2="182" class="arr" marker-end="url(#arrow)"/>
+
+<rect x="400" y="40" width="240" height="252" rx="12" fill="none" stroke="#B4B2A9" stroke-width="0.5" stroke-dasharray="4 4"/>
+<text class="th label" x="416" y="62">Target</text>
+
+<g class="teal"><rect x="416" y="86" width="208" height="56" rx="8"/>
+<text class="th" x="520" y="104">Game components</text><text class="ts" x="520" y="124">in C</text></g>
+<g class="teal"><rect x="416" y="154" width="208" height="56" rx="8"/>
+<text class="th" x="520" y="172">Runtime core</text><text class="ts" x="520" y="192">portable C</text></g>
+<g class="teal"><rect x="416" y="222" width="208" height="56" rx="8"/>
+<text class="th" x="520" y="240">Platform layer</text><text class="ts" x="520" y="260">per target</text></g>
+</svg>
