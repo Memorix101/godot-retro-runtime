@@ -829,7 +829,8 @@ typedef struct {
 
 /* Vertex layouts. All are 24 bytes; they differ in how the colour is packed and in the
  * order of the members, which is the one the platform's hardware takes as it is. Code that
- * works on any platform finds the position with rr_vertex_position_offset(). */
+ * works on any platform finds the position with rr_vertex_position_offset(). The Xbox
+ * uses the PC's layout. */
 typedef struct {
     float   pos[3];
     float   uv[2];

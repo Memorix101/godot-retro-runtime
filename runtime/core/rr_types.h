@@ -12,7 +12,8 @@ enum {
     RR_PLATFORM_PC        = 1,
     RR_PLATFORM_DREAMCAST = 2,
     RR_PLATFORM_PSP       = 3,
-    RR_PLATFORM_WII       = 4
+    RR_PLATFORM_WII       = 4,
+    RR_PLATFORM_XBOX      = 5
 };
 
 /* Affine transform: basis X, basis Y, basis Z, origin (the columns of a 3x4 matrix).

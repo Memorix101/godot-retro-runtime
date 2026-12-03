@@ -22,6 +22,7 @@ message that names the node.
 | Dreamcast | PVR through KallistiOS | builds and runs in Flycast at 60 fps in the demos that were measured; two demos were looked at on a real console; sound has not been listened to |
 | PSP       | GU of the PSP SDK  | builds and runs in PPSSPP: all demos are drawn and the feature scene passes; not tried on a real console, sound has not been listened to |
 | Wii       | GX through libogc  | builds and runs in Dolphin: all demos are drawn and the feature scene passes; not tried on a real console, sound has not been listened to |
+| Xbox      | OpenGL ES 1.1 through nxdk-gles11 | builds and runs in xemu: the feature scene passes, all demos are drawn as on the PC at 58–60 fps; sound plays (heard in Neon League); not tried on a real console |
 
 The milestones M1 (vertical slice) and M2 (a menu and a drive) are met. Since then the
 work went into covering more of Godot's nodes: 2D and 3D scenes, UI controls, physics
@@ -58,6 +59,7 @@ included.
 | [docs/dreamcast-backend.md](docs/dreamcast-backend.md) | how the PVR backend works and what was measured |
 | [docs/psp-backend.md](docs/psp-backend.md) | how the PSP backend works: the screen size, clipping, sound, and what was checked |
 | [docs/wii-backend.md](docs/wii-backend.md) | how the Wii and GameCube backend works: byte order, textures, input, and what was checked |
+| [docs/xbox-backend.md](docs/xbox-backend.md) | how the Xbox backend works: package, drawing, sound, files, and what was checked |
 | [docs/package-format.md](docs/package-format.md) | the binary package format, the contract between exporter and runtime |
 
 ## Layout
@@ -69,7 +71,8 @@ components/             placeholder scripts of the C components (declarations on
 scenes/                 the demo scenes; scenes/tests/ are inputs of the tests
 assets/                 test images and sounds, and the Kenney assets of the demos
 runtime/core/           portable C: package loader, scene, components, rendering, UI, ...
-runtime/platform/       pc/ (raylib), dreamcast/ (KallistiOS), psp/ (PSP SDK), wii/ (libogc)
+runtime/platform/       pc/ (raylib), dreamcast/ (KallistiOS), psp/ (PSP SDK), wii/ (libogc),
+                        xbox/ (nxdk)
 runtime/game/           the components of the demos and tests
 runtime/third_party/    code of others: picophysics and Box2D, the physics engines behind
                         RigidBody3D and RigidBody2D

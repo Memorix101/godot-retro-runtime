@@ -27,7 +27,7 @@ is the file name of the `.tscn` without its extension.
 | Offset | Type    | Field        | Meaning                                         |
 |-------:|---------|--------------|-------------------------------------------------|
 | 0      | char[4] | `magic`      | `"RPKG"`                                        |
-| 4      | u8      | `platform`   | 1 PC, 2 Dreamcast, 3 PSP, 4 Wii and GameCube    |
+| 4      | u8      | `platform`   | 1 PC, 2 Dreamcast, 3 PSP, 4 Wii and GameCube, 5 Xbox |
 | 5      | u8      | `big_endian` | 0 little-endian, 1 big-endian                   |
 | 6      | u16     | `version`    | format version, currently 30                     |
 | 8      | u32     | `file_size`  | size of the whole file in bytes                 |
@@ -539,6 +539,7 @@ Codes per platform:
 | Dreamcast | not present  | KallistiOS `CONT_*` mask | 0 stick X, 1 stick Y, 2 left trigger, 3 right trigger |
 | PSP       | not present  | PSP SDK `PSP_CTRL_*` mask | 0 stick X, 1 stick Y, 2 the L button, 3 the R button |
 | Wii       | not present  | libogc `PAD_BUTTON_*` mask (a GameCube pad) | 0 stick X, 1 stick Y, 2 left trigger, 3 right trigger |
+| Xbox      | not present  | SDL `SDL_GameControllerButton` (Godot's `JoyButton` by number) | SDL `SDL_GameControllerAxis` (Godot's `JoyAxis` by number) |
 
 Events for inputs a platform does not have are left out by the baker.
 
@@ -616,6 +617,8 @@ position with `rr_vertex_position_offset()`.
 Vertex layout, Wii and GameCube (24 bytes): `float[3] position`, `u32` colour as
 `0xRRGGBBAA`, `float[2] uv`.
 
+Vertex layout, Xbox (24 bytes): the PC's.
+
 ### Texture asset
 
 | Offset | Type  | Field            | Meaning                                    |
@@ -632,9 +635,9 @@ Vertex layout, Wii and GameCube (24 bytes): `float[3] position`, `u32` colour as
 | Value | Format   | Platform  | Pixel                                         |
 |------:|----------|-----------|-----------------------------------------------|
 | 1     | RGBA8888 | PC        | 4 bytes r, g, b, a                            |
-| 2     | RGB565   | Dreamcast | u16, for images without alpha                 |
-| 3     | ARGB1555 | Dreamcast | u16, for images whose alpha is fully on or off |
-| 4     | ARGB4444 | Dreamcast | u16, for everything else                      |
+| 2     | RGB565   | Dreamcast, Xbox | u16, for images without alpha           |
+| 3     | ARGB1555 | Dreamcast, Xbox | u16, for images whose alpha is fully on or off |
+| 4     | ARGB4444 | Dreamcast, Xbox | u16, for everything else                |
 | 5     | BGR565   | PSP       | u16 with red in the low bits, for images without alpha |
 | 6     | ABGR1555 | PSP       | u16, for images whose alpha is fully on or off |
 | 7     | ABGR4444 | PSP       | u16, for everything else                      |
@@ -648,7 +651,9 @@ are repeated into the padding. Texture coordinates of the image run from 0 to
 `content / stored`. Dreamcast textures are stored row by row, not twiddled. The PSP stores
 its textures the same way, with at most 512 pixels a side; its runtime swizzles them when
 they are loaded. The Wii's textures are padded the same way (at most 1024) but stored in
-blocks of 4 x 4 pixels: block after block in rows, and inside a block row after row.
+blocks of 4 x 4 pixels: block after block in rows, and inside a block row after row. The
+Xbox's are the Dreamcast's: the same three formats, padded and stored the same way; its
+runtime swizzles them when they are loaded.
 
 The filter belongs to the texture asset. An image that is used with both filters is stored
 twice. There are no mipmaps.
@@ -776,9 +781,9 @@ mesh asset per mesh node with a skin and writes the positions into it once per f
 ### Music asset
 
 Music is not stored in the package. The exporter writes it as a WAV file (16-bit PCM,
-stereo, 44100 Hz for the PC, the PSP and the Wii and 22050 Hz for the Dreamcast;
-little-endian on every platform, as WAV files are) into the directory of the
-package, and the runtime streams it from there.
+stereo, 44100 Hz for the PC, the PSP and the Wii, 48000 Hz for the Xbox and 22050 Hz for
+the Dreamcast; little-endian on every platform, as WAV files are) into the directory of
+the package, and the runtime streams it from there.
 
 ```
 u32       file             string offset of the file name, like "music.wav"

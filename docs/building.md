@@ -1,6 +1,6 @@
 # Building and running
 
-How to build the runtime for the PC, the Dreamcast, the PSP and the Wii, start the game from the editor or
+How to build the runtime for the PC, the Dreamcast, the PSP, the Wii and the Xbox, start the game from the editor or
 the command line, package it, and look into a package.
 
 ## Pinned versions
@@ -28,6 +28,11 @@ the command line, package it, and look into a package.
 - Wii and GameCube: devkitPPC and libogc of devkitPro (https://devkitpro.org), with
   `DEVKITPRO` and `DEVKITPPC` set. Checked with the Docker image `devkitpro/devkitppc`
   (GCC 16.2), which needs no installation, and Dolphin.
+- Xbox: nxdk (https://github.com/XboxDev/nxdk) built in `~/nxdk/nxdk` or `NXDK_DIR`, its
+  tools `cxbe` and `extract-xiso` included, with clang and lld; and the OpenGL ES 1.1 port
+  nxdk-gles11 (https://github.com/Ryzee119/nxdk-gles11) in `~/nxdk-gles11` or
+  `GLES11_DIR`. Checked under WSL (Ubuntu 24.04, clang 18) with the nxdk master of 5 June
+  2026 (29638d0), nxdk-gles11 of 26 November 2026 (8e451fa), and xemu 0.8.139.
 
 ## PC
 
@@ -54,7 +59,7 @@ is somewhere else.
 
 Godot's own play buttons would run the scene in Godot, which never runs the game. The
 addon puts its own into the toolbar above the viewport instead, with a list next to them
-that picks the platform (`pc`, `dreamcast`, `psp` or `wii`; the editor remembers it per project):
+that picks the platform (`pc`, `dreamcast`, `psp`, `wii` or `xbox`; the editor remembers it per project):
 
 - **Run the game** exports every scene directly inside `scenes/` for that platform and
   starts the game in the project's main scene.
@@ -95,9 +100,13 @@ run=["/usr/bin/PPSSPPSDL", "{project}/build/psp/retro/EBOOT.PBP"]
 [wii.windows]
 build=["docker", "run", "--rm", "-v", "{project}:/src", "-w", "/src", "devkitpro/devkitppc:latest", "make", "-j8", "-C", "runtime/platform/wii", "game", "BOOT={scene}"]
 run=["C:/emulators/dolphin/Dolphin.exe", "-C", "Dolphin.Core.WiiSDCard=True", "-C", "Dolphin.Core.WiiSDCardEnableFolderSync=True", "-C", "Dolphin.General.WiiSDCardSyncFolder={project}/build/wii/sd", "-C", "Dolphin.General.WiiSDCardPath={project}/build/wii/sd.raw", "-b", "-e", "{project}/build/wii/sd/apps/retro/boot.dol"]
+
+[xbox.windows]
+build=["wsl", "--cd", "{project}", "--", "bash", "-c", "export PATH=/usr/local/bin:/usr/bin:/bin && make -j8 -C runtime/platform/xbox BOOT={scene}"]
+run=["C:/emulators/xemu/xemu.exe", "-dvd_path", "{project}/build/xbox/retro.iso"]
 ```
 
-The PSP commands set the PATH to fixed folders on purpose: the command line passes a shell
+The PSP and Xbox commands set the PATH to fixed folders on purpose: the command line passes a shell
 on its way, and the PATH that WSL takes over from Windows has spaces and brackets in it.
 
 On Linux KallistiOS runs natively, no WSL; the Flycast AppImage is started directly. An
@@ -199,6 +208,29 @@ SD card. In
 Dolphin's default key mapping the arrow keys are the stick, X is A, Z is B, and Enter is
 both Start and the HOME button of the Wii Remote, which leaves the program: map HOME to
 another key. [wii-backend.md](wii-backend.md) says how the backend works.
+
+## Xbox
+
+In a Linux shell (WSL on Windows), with nxdk and nxdk-gles11 where the pinned versions
+say (after `make packages` on the PC side):
+
+```
+make -C runtime/platform/xbox                  # build/xbox/retro.iso, a disc image
+make -C runtime/platform/xbox BOOT=island      # the game starts in that scene (data/boot.txt)
+make -C runtime/platform/xbox xbe              # only build/xbox/disc/default.xbe
+make -C runtime/platform/xbox NXDK_DIR=... GLES11_DIR=...   # nxdk and the port elsewhere
+make -C runtime/platform/xbox FPS=1 LOG=1 BUILD=../../../build/xbox_log
+                                               # print the frame rate, to the serial port
+```
+
+`build/xbox/disc/` is the content of the disc: `default.xbe` and the packages in `data/`;
+`retro.iso` is made of it. The folder can also be copied to the hard disk of a console as
+it is: the program reads its packages from the `data` folder next to it, wherever that is.
+xemu starts the image with `xemu -dvd_path build/xbox/retro.iso`. A test build with `LOG=1`
+prints to the first serial port, which xemu writes into a file when it is also given
+`-device lpc47m157 -serial file:serial.log`. The image holds the music as WAV files at
+48000 Hz, about 500 MB for the demos. [xbox-backend.md](xbox-backend.md) says how the
+backend works.
 
 ## Runtime options
 

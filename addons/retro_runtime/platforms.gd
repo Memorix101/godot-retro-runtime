@@ -19,6 +19,7 @@ const BAKERS := {
 	"dreamcast": preload("bakers/dreamcast_baker.gd"),
 	"psp": preload("bakers/psp_baker.gd"),
 	"wii": preload("bakers/wii_baker.gd"),
+	"xbox": preload("bakers/xbox_baker.gd"),
 }
 
 

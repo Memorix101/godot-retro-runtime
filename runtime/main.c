@@ -38,19 +38,25 @@ static int fail(const char *what)
 /* Reads the start scene from <data_dir>/boot.txt. Returns false if there is none. */
 static bool read_boot_scene(const char *data_dir, char *scene, size_t size)
 {
-    char  path[300];
-    FILE *f;
-    bool  ok;
+    char     path[300];
+    uint32_t length = 0;
+    char    *text;
 
+    /* Through the platform layer like every other file: the Xbox, for one, wants its own
+     * kind of path. A missing file leaves an error message behind, which nobody reads. */
     snprintf(path, sizeof(path), "%s/boot.txt", data_dir);
-    f = fopen(path, "rb");
-    if (f == NULL) {
+    text = (char *)rr_plat_read_file(path, &length);
+    if (text == NULL) {
         return false;
     }
-    ok = fgets(scene, (int)size, f) != NULL;
-    fclose(f);
+    if (length >= size) {
+        length = (uint32_t)size - 1u;
+    }
+    memcpy(scene, text, length);
+    scene[length] = '\0';
+    free(text);
     scene[strcspn(scene, "\r\n")] = '\0';
-    return ok && scene[0] != '\0';
+    return scene[0] != '\0';
 }
 
 /* A packaged game keeps its packages in a `data` directory next to the executable, with

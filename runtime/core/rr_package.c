@@ -92,6 +92,7 @@ const char *rr_platform_name(uint8_t platform)
     case RR_PLATFORM_DREAMCAST: return "dreamcast";
     case RR_PLATFORM_PSP:       return "psp";
     case RR_PLATFORM_WII:       return "wii";
+    case RR_PLATFORM_XBOX:      return "xbox";
     default:                    return "unknown";
     }
 }
@@ -110,6 +111,7 @@ static uint32_t vertex_size(uint8_t platform)
     case RR_PLATFORM_DREAMCAST: return sizeof(RRVertexDC);
     case RR_PLATFORM_PSP:       return sizeof(RRVertexPSP);
     case RR_PLATFORM_WII:       return sizeof(RRVertexWii);
+    case RR_PLATFORM_XBOX:      return sizeof(RRVertexPC); /* the PC's layout */
     default:                    return 0;
     }
 }
@@ -121,8 +123,8 @@ uint32_t rr_vertex_position_offset(uint8_t platform)
 
 void rr_vertex_color_bytes(uint8_t platform, uint8_t *offsets)
 {
-    /* PC: bytes r, g, b, a. Dreamcast: a little-endian 0xAARRGGBB. PSP: bytes r, g, b, a
-     * after the texture coordinates. Wii: a big-endian 0xRRGGBBAA after the position. */
+    /* PC and Xbox: bytes r, g, b, a. Dreamcast: a little-endian 0xAARRGGBB. PSP: bytes r, g,
+     * b, a after the texture coordinates. Wii: a big-endian 0xRRGGBBAA after the position. */
     static const uint8_t pc[4] = { 20, 21, 22, 23 }, dc[4] = { 22, 21, 20, 23 };
     static const uint8_t psp[4] = { 8, 9, 10, 11 }, wii[4] = { 12, 13, 14, 15 };
     const uint8_t       *o = platform == RR_PLATFORM_DREAMCAST ? dc
