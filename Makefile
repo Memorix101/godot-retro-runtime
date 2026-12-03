@@ -282,17 +282,17 @@ test: all $(BUILD)/pkg/pc/.exported
 	    "scene: main_menu scene: stunt_track stunt: checkpoint 1/3 scene: main_menu " || \
 	    { echo "FAIL: unexpected output:"; cat $(T)/flow_stunt.log; exit 1; }
 	@echo "== game flow: menu -> 2D test -> cancel -> menu -> quit"
-	$(FLOW) "10:ui_down,20:ui_accept,40:steer_right:60,120:ui_cancel,140:ui_down,150:ui_down,160:ui_down,170:ui_down,180:ui_down,190:ui_down,195:ui_down,200:ui_down,205:ui_down,210:ui_down,215:ui_down,218:ui_down,221:ui_down,225:ui_accept" > $(T)/flow_2d.log
+	$(FLOW) "10:ui_right,20:ui_accept,40:steer_right:60,120:ui_cancel,140:ui_right,150:ui_down,160:ui_down,170:ui_down,180:ui_down,190:ui_down,200:ui_down,225:ui_accept" > $(T)/flow_2d.log
 	@test "$$(tr -d '\r' < $(T)/flow_2d.log | tr '\n' ' ')" = \
 	    "scene: main_menu scene: sprites_2d scene: main_menu quit " || \
 	    { echo "FAIL: unexpected scene sequence:"; cat $(T)/flow_2d.log; exit 1; }
 	@echo "== game flow: menu -> 2D test, all targets shot with instanced bullets -> menu"
-	$(FLOW) "10:ui_down,20:ui_accept,30:jump,40:steer_right:30,80:jump,90:steer_left:60,100:jump,110:jump,120:jump,130:jump,135:jump,160:jump" > $(T)/flow_pool.log
+	$(FLOW) "10:ui_right,20:ui_accept,30:jump,40:steer_right:30,80:jump,90:steer_left:60,100:jump,110:jump,120:jump,130:jump,135:jump,160:jump" > $(T)/flow_pool.log
 	@test "$$(tr -d '\r' < $(T)/flow_pool.log | tr '\n' ' ')" = \
 	    "scene: main_menu scene: sprites_2d scene: main_menu " || \
 	    { echo "FAIL: unexpected scene sequence:"; cat $(T)/flow_pool.log; exit 1; }
 	@echo "== game flow: menu -> feature test, report on screen -> cancel -> menu"
-	$(FLOW) "10:ui_down,20:ui_down,30:ui_down,40:ui_down,50:ui_down,55:ui_down,60:ui_down,65:ui_down,70:ui_down,75:ui_down,78:ui_down,82:ui_accept,230:ui_cancel" > $(T)/flow_features.log
+	$(FLOW) "10:ui_right,20:ui_down,30:ui_down,40:ui_down,50:ui_down,60:ui_down,82:ui_accept,230:ui_cancel" > $(T)/flow_features.log
 	@test "$$(tr -d '\r' < $(T)/flow_features.log | tr '\n' ' ')" = \
 	    "scene: main_menu scene: features scene: features features: ok scene: main_menu " || \
 	    { echo "FAIL: unexpected output:"; cat $(T)/flow_features.log; exit 1; }
@@ -318,25 +318,25 @@ test: all $(BUILD)/pkg/pc/.exported
 	    { echo "FAIL: unexpected scene sequence:"; cat $(T)/flow_ball.log; exit 1; }
 	@test -s $(T)/RR_BALL.sav || { echo "FAIL: the time of the run was not saved"; exit 1; }
 	@echo "== game flow: menu -> 2D platformer, played to the flag -> menu"
-	$(FLOW) "10:ui_down,20:ui_down,30:ui_accept,30:move_right:870,115:jump:20,166:jump:20,266:jump:20,320:jump:20,424:jump:20,489:jump:20" > $(T)/flow_platformer_2d.log
+	$(FLOW) "10:ui_down,30:ui_accept,30:move_right:870,115:jump:20,166:jump:20,266:jump:20,320:jump:20,424:jump:20,489:jump:20" > $(T)/flow_platformer_2d.log
 	@test "$$(tr -d '\r' < $(T)/flow_platformer_2d.log | tr '\n' ' ')" = \
 	    "scene: main_menu scene: platformer_2d scene: main_menu " || \
 	    { echo "FAIL: unexpected scene sequence:"; cat $(T)/flow_platformer_2d.log; exit 1; }
 	@echo "== game flow: menu -> 3D platformer, played to the flag -> menu"
-	$(FLOW) "10:ui_down,20:ui_down,30:ui_down,40:ui_accept,40:move_right:417,99:jump:20,174:jump:20,219:jump:20,264:jump:20,413:jump:20,517:move_right:200,525:jump:20" > $(T)/flow_platformer_3d.log
+	$(FLOW) "10:ui_right,20:ui_down,40:ui_accept,40:move_right:417,99:jump:20,174:jump:20,219:jump:20,264:jump:20,413:jump:20,517:move_right:200,525:jump:20" > $(T)/flow_platformer_3d.log
 	@test "$$(tr -d '\r' < $(T)/flow_platformer_3d.log | tr '\n' ' ')" = \
 	    "scene: main_menu scene: platformer_3d scene: main_menu " || \
 	    { echo "FAIL: unexpected scene sequence:"; cat $(T)/flow_platformer_3d.log; exit 1; }
 	@echo "== game flow: menu -> airplane, started and flown through the first gate -> cancel -> menu"
 	RR_SAVE_DIR=$(T) RR_MUTE=1 $(RUNTIME) --data $(BUILD)/pkg/pc --frames 1600 \
-	    --input "10:ui_down,15:ui_down,20:ui_down,25:ui_down,30:ui_down,35:ui_down,40:ui_down,50:ui_accept,110:start,1500:ui_cancel" \
+	    --input "10:ui_right,15:ui_down,20:ui_down,25:ui_down,50:ui_accept,110:start,1500:ui_cancel" \
 	    > $(T)/flow_airplane.log
 	@test "$$(tr -d '\r' < $(T)/flow_airplane.log | tr '\n' ' ')" = \
 	    "scene: main_menu scene: airplane airplane: GATES 1/9 scene: main_menu " || \
 	    { echo "FAIL: unexpected output:"; cat $(T)/flow_airplane.log; exit 1; }
 	@echo "== game flow: menu -> highway title -> game: rivals taken down, three crashes, game over -> title -> menu"
 	RR_SAVE_DIR=$(T) RR_MUTE=1 $(RUNTIME) --data $(BUILD)/pkg/pc --frames 2950 \
-	    --input "10:ui_down,15:ui_down,20:ui_down,25:ui_down,30:ui_down,35:ui_down,40:ui_down,45:ui_down,50:ui_accept,80:start,90:accelerate:3000,120:steer_left:20,380:steer_right:20,680:steer_left:20,980:steer_right:20,1280:steer_left:20,1580:steer_right:20,1880:steer_left:20,2180:steer_right:20,2480:steer_left:20,2800:start,2850:ui_cancel" \
+	    --input "10:ui_down,15:ui_down,20:ui_down,25:ui_down,50:ui_accept,80:start,90:accelerate:3000,120:steer_left:20,380:steer_right:20,680:steer_left:20,980:steer_right:20,1280:steer_left:20,1580:steer_right:20,1880:steer_left:20,2180:steer_right:20,2480:steer_left:20,2800:start,2850:ui_cancel" \
 	    > $(T)/flow_highway.log
 	@grep -q "^highway: takedown" $(T)/flow_highway.log && \
 	    test "$$(grep -E '^(scene|highway: (crash|game over))' $(T)/flow_highway.log | sed 's/, score.*//' | tr -d '\r' | tr '\n' ' ')" = \
@@ -344,14 +344,14 @@ test: all $(BUILD)/pkg/pc/.exported
 	    { echo "FAIL: unexpected output:"; cat $(T)/flow_highway.log; exit 1; }
 	@echo "== game flow: menu -> neon league title -> game: three deaths, game over -> title -> exit -> menu"
 	RR_SAVE_DIR=$(T) RR_MUTE=1 $(RUNTIME) --data $(BUILD)/pkg/pc --frames 1950 \
-	    --input "10:ui_down,15:ui_down,20:ui_down,25:ui_down,30:ui_down,35:ui_down,40:ui_down,45:ui_down,50:ui_down,60:ui_accept,90:ui_accept,1800:nl_back,1850:ui_down,1860:ui_down,1870:ui_down,1880:ui_accept" \
+	    --input "10:ui_right,15:ui_down,20:ui_down,25:ui_down,30:ui_down,60:ui_accept,90:ui_accept,1800:nl_back,1850:ui_down,1860:ui_down,1870:ui_down,1880:ui_accept" \
 	    > $(T)/flow_neonleague.log
 	@test "$$(grep -E '^(scene|neonleague: (died|game over))' $(T)/flow_neonleague.log | sed 's/, score.*//' | tr -d '\r' | tr '\n' ' ')" = \
 	    "scene: main_menu scene: neonleague_title scene: neonleague neonleague: died, 2 lives left neonleague: died, 1 lives left neonleague: died, 0 lives left neonleague: game over scene: neonleague_title scene: main_menu " || \
 	    { echo "FAIL: unexpected output:"; cat $(T)/flow_neonleague.log; exit 1; }
 	@echo "== game flow: menu -> Starter Kit Racing, driven into the first bend -> leave -> menu"
 	RR_SAVE_DIR=$(T) RR_MUTE=1 $(RUNTIME) --data $(BUILD)/pkg/pc --frames 500 \
-	    --input "10:ui_down,15:ui_down,20:ui_down,25:ui_down,30:ui_down,35:ui_down,40:ui_down,45:ui_down,50:ui_down,55:ui_down,65:ui_accept,90:accelerate:300,200:steer_right:60,450:leave" \
+	    --input "10:ui_down,15:ui_down,20:ui_down,25:ui_down,30:ui_down,65:ui_accept,90:accelerate:300,200:steer_right:60,450:leave" \
 	    > $(T)/flow_starter.log
 	@test "$$(grep -E '^scene' $(T)/flow_starter.log | tr -d '\r' | tr '\n' ' ')" = \
 	    "scene: main_menu scene: starter_racing scene: main_menu " || \

@@ -21,6 +21,11 @@
 #include <GLES/gl.h>
 #include <hal/video.h>
 
+#include "gles_private.h" /* nxdk-gles11's context: its staging ring, see staging_room */
+
+/* The register that says which buffer the screen shows (the NV2A's PCRTC_START). */
+#define PCRTC_START_REG (*(volatile uint32_t *)0xFD600800u)
+
 #include "../../core/rr_platform.h"
 #include "xbox_gfx.h"
 
@@ -86,8 +91,13 @@ bool xbox_gfx_init(void)
     glDisable(GL_LIGHTING);
     glShadeModel(GL_SMOOTH);
     glTexEnvf(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, (GLfloat)GL_MODULATE);
-    /* Front faces are counter-clockwise, as in Godot. */
+    /* Front faces are counter-clockwise, as in Godot. Culling on and off again: the port's
+     * start state says it is off without telling the chip, which pbkit left culling, so a
+     * plain glDisable changes nothing. A scene of quads only never switches it itself, and
+     * mirrored sprites (turned the other way round on the screen) went missing. */
     glFrontFace(GL_CCW);
+    glEnable(GL_CULL_FACE);
+    glDisable(GL_CULL_FACE);
     glDepthFunc(GL_LEQUAL);
     /* Punch-through: a pixel is drawn from half the alpha on, and only then written to
      * the depth. */
@@ -105,6 +115,30 @@ void xbox_gfx_shutdown(void)
     glFinish();
 }
 
+/* Before a draw: room in the port's staging ring, where it copies the draw's vertex arrays
+ * for the chip, which reads them from contiguous memory.
+ * - Each draw's vertices start on a page of their own. In xemu a draw now and then got the
+ *   vertices that had been at its place in the ring before, when the next draw's were
+ *   written into the page the chip was still reading for the last one: sprites and the
+ *   2D world jumped for a frame. (The MonoGame Homebrew Toolkit met the same.)
+ * - When a draw does not fit, the ring starts again at the front here, after the chip has
+ *   drawn everything it was given. The port starts again by itself without waiting. And
+ *   with a margin: the port checks the room against the exact size and then takes the size
+ *   rounded up to 32 bytes, and where that difference decides, the draw is dropped. */
+static void staging_room(size_t bytes, int arrays)
+{
+    arena_t *arena = &gliGetContext()->staging_arena;
+
+    arena->used = (arena->used + 4095u) & ~(size_t)4095u;
+    if (arena->used > arena->size) {
+        arena->used = arena->size;
+    }
+    if (arena_available(arena) < bytes + (size_t)arrays * 64u) {
+        glFinish();
+        arena_reset(arena);
+    }
+}
+
 /* --- quads that wait to be drawn together --------------------------------------------- */
 
 static void flush_batch(void)
@@ -112,6 +146,7 @@ static void flush_batch(void)
     if (g_batch_vertices == 0) {
         return;
     }
+    staging_room((size_t)g_batch_vertices * sizeof(QuadVertex), 3);
     glVertexPointer(3, GL_FLOAT, sizeof(QuadVertex), g_batch[0].pos);
     glTexCoordPointer(2, GL_FLOAT, sizeof(QuadVertex), g_batch[0].uv);
     glColorPointer(4, GL_UNSIGNED_BYTE, sizeof(QuadVertex), g_batch[0].rgba);
@@ -398,11 +433,14 @@ static void draw_surface(const RRPkgMesh *mesh, const RRPkgSurface *surf, const 
     glTexCoordPointer(2, GL_FLOAT, sizeof(RRVertexPC), v->uv);
     glColorPointer(4, GL_UNSIGNED_BYTE, sizeof(RRVertexPC), v->rgba);
     if (surf->strip_count > 1 && surf->vertex_count <= 65536u && strip_triangles(strips, surf->strip_count)) {
+        /* The port copies the vertices from the first to the highest index: all of them. */
+        staging_room((size_t)surf->vertex_count * sizeof(RRVertexPC), 3);
         glDrawElements(GL_TRIANGLES, (GLsizei)g_index_count, GL_UNSIGNED_SHORT, g_indices);
         return;
     }
     for (i = 0; i < surf->strip_count; i++) {
         if (strips[i] >= 3) {
+            staging_room((size_t)strips[i] * sizeof(RRVertexPC), 3);
             glDrawArrays(GL_TRIANGLE_STRIP, first, strips[i]);
         }
         first += strips[i];
@@ -521,7 +559,20 @@ void rr_gfx_end_frame(void)
     }
     flush_batch();
     /* Waits for the picture to be shown (on the next vertical blank) and starts the next. */
-    glFlipNV2A();
+    {
+        const uint32_t drawn = (uint32_t)(uintptr_t)pb_back_buffer() & 0x03FFFFFFu;
+
+        glFlipNV2A();
+        /* pbkit shows a finished picture only from its interrupt routine, at the vertical
+         * blank. When the blank comes while its DPC runs with the interrupts held back, the
+         * DPC sees it anyway and counts the picture as shown, which it never was: in xemu
+         * one picture in 28 was lost so, and the screen stayed on the one before, so that
+         * a moving 2D world jumped back and forth. The picture is put on the screen here
+         * then; pbkit has passed its buffer on already, so nothing draws into it. */
+        if ((PCRTC_START_REG & 0x03FFFFFFu) != drawn) {
+            PCRTC_START_REG = drawn;
+        }
+    }
     xbox_frame_done();
 }
 

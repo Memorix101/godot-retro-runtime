@@ -41,6 +41,22 @@ what other platforms already have:
 - Fog is the chip's own: linear for depth fog, and its exponential fog, which is Godot's
   `1 - exp(-density * depth)`.
 - The picture is 640 x 480 at 32 bits; the frame waits for the vertical blank.
+- pbkit puts a finished picture on the screen only in its interrupt routine, at the
+  vertical blank. When the blank comes while its DPC runs with the interrupts held back,
+  the DPC counts the picture as shown although it never was. In xemu that lost one
+  picture in 28, very regularly, and the screen stayed on the one before: a moving 2D
+  world jumped back and then forward (measured from pictures of the window while the
+  camera, logged in the game, moved by the same step every frame). After the flip the
+  layer checks which buffer the screen shows (`PCRTC_START`) and puts the picture there
+  itself when it is not the one just drawn.
+- Each draw's vertices start on a page of their own in the port's staging ring, and the
+  ring starts again at the front only after `glFinish` (the port starts again by itself
+  without waiting for the chip). The MonoGame Homebrew Toolkit's Xbox layer does this
+  because in xemu a draw got stale vertices when two draws shared a page; here it was
+  taken over as it is, the jumping above had the other cause.
+- Culling is switched on and off once at the start: the port's start state says it is
+  off without telling the chip, so a scene of quads only, which never switches it, had
+  it on, and mirrored sprites went missing.
 
 ## Sound, input, files
 

@@ -58,7 +58,6 @@ typedef struct {
 
 static ULONGLONG g_clock_rate; /* ticks per second of the performance counter */
 static ULONGLONG g_last_frame;
-
 static Voice             g_voices[MAX_SOUNDS];
 static Music             g_music;
 static bool              g_audio; /* the output runs */

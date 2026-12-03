@@ -109,10 +109,16 @@ $(BUILD)/box2d/%.obj: $(BOX2D)/src/%.c $(BOX2D_DEPS)
 GLES11_SRC := $(wildcard $(GLES11_DIR)/*.c $(GLES11_DIR)/lib/swizzle/swizzle.c $(GLES11_DIR)/lib/arena/arena.c \
                          $(GLES11_DIR)/lib/cglm/src/*.c)
 GLES11_OBJS := $(patsubst $(GLES11_DIR)/%.c,$(BUILD)/gles11/%.obj,$(GLES11_SRC))
-GLES11_FLAGS := -O2 -std=gnu11 -w -I$(GLES11_DIR) -I$(GLES11_DIR)/include -I$(GLES11_DIR)/lib/xgu \
-                -I$(GLES11_DIR)/lib/arena -I$(GLES11_DIR)/lib/stb -I$(GLES11_DIR)/lib/swizzle \
-                -I$(GLES11_DIR)/lib/cglm/include -DCGLM_STATIC -DARENA_DISABLE_VSNPRINTF \
-                -DARENA_ALIGNMENT_SIZE=31 '-DGLI_STAGING_ARENA_SIZE=(8 * 1024 * 1024)'
+GLES11_DIRS := $(GLES11_DIR) $(GLES11_DIR)/include $(GLES11_DIR)/lib/xgu $(GLES11_DIR)/lib/arena \
+               $(GLES11_DIR)/lib/stb $(GLES11_DIR)/lib/swizzle $(GLES11_DIR)/lib/cglm/include
+GLES11_DEFS := -DCGLM_STATIC -DARENA_DISABLE_VSNPRINTF -DARENA_ALIGNMENT_SIZE=31 \
+               '-DGLI_STAGING_ARENA_SIZE=(8 * 1024 * 1024)'
+GLES11_FLAGS := -O2 -std=gnu11 -w $(addprefix -I,$(GLES11_DIRS)) $(GLES11_DEFS)
+
+# xbox_gl.c reaches into the port's context for its staging ring (see staging_room there),
+# so it is compiled with the port's folders and settings: the struct has to be laid out
+# as the port's own sources see it.
+$(BUILD)/obj/platform/xbox/xbox_gl.obj: CFLAGS += $(addprefix -isystem ,$(GLES11_DIRS)) $(GLES11_DEFS)
 
 $(BUILD)/gles11/%.obj: $(GLES11_DIR)/%.c
 	@mkdir -p $(dir $@)
