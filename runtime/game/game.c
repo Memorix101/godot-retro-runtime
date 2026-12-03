@@ -117,5 +117,6 @@ bool game_register_components(void)
            rr_component_register(&NeonFlicker_component) &&
            rr_component_register(&NeonMenu_component) &&
            rr_component_register(&SpelunkyTitle_component) &&
-           rr_component_register(&SpelunkyLevel_component);
+           rr_component_register(&SpelunkyLevel_component) &&
+           gen_register_components();
 }

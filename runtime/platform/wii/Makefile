@@ -44,10 +44,10 @@ endif
 CC      := $(DEVKITPPC)/bin/powerpc-eabi-gcc
 ELF2DOL := $(DEVKITPRO)/tools/bin/elf2dol
 
-SRC := $(patsubst $(ROOT)/runtime/%,%,$(wildcard $(ROOT)/runtime/core/*.c $(ROOT)/runtime/game/*.c)) \
+SRC := $(patsubst $(ROOT)/runtime/%,%,$(wildcard $(ROOT)/runtime/core/*.c $(ROOT)/runtime/game/*.c $(ROOT)/runtime/game/gen/*.c)) \
        main.c platform/wii/wii_system.c platform/wii/wii_gx.c
 OBJS := $(patsubst %.c,$(BUILD)/obj/%.o,$(SRC))
-HEADERS := $(wildcard $(ROOT)/runtime/core/*.h $(ROOT)/runtime/game/*.h $(ROOT)/runtime/platform/wii/*.h $(ROOT)/runtime/third_party/*/*.h)
+HEADERS := $(wildcard $(ROOT)/runtime/core/*.h $(ROOT)/runtime/game/*.h $(ROOT)/runtime/game/gen/*.h $(ROOT)/runtime/platform/wii/*.h $(ROOT)/runtime/third_party/*/*.h)
 # The packages, and the music files that are streamed next to them.
 RPKS := $(wildcard $(PACKAGES)/*.rpk $(PACKAGES)/*.wav)
 

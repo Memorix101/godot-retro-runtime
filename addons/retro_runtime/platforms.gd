@@ -3,6 +3,7 @@ extends RefCounted
 ## command line) use to export a scene file.
 
 const Exporter := preload("exporter.gd")
+const Manifest := preload("translator/manifest.gd")
 
 ## Set on AudioStreamPlayer, AnimationPlayer and Timer nodes whose autoplay was switched off for
 ## the export. Holds `true` for sounds and the name of the clip for animations.
@@ -72,6 +73,19 @@ static func export_scene_file(host: Node, scene_path: String, platform: String, 
 	for node in root.find_children("*", "", true, false) + [root]:
 		var script: Script = node.get_script()
 		if script != null and script.resource_path.begins_with("res://addons/retro_runtime/"):
+			node.set_script(null)
+	# A translated script is the game's own code and would run while the scene is in the
+	# tree. It is taken off; the note keeps what the exporter writes of it.
+	var translated := Manifest.read()
+	for node in root.find_children("*", "", true, false) + [root]:
+		var script: Script = node.get_script()
+		if script != null and translated.has(script.resource_path):
+			var values := {}
+			for property in script.get_script_property_list():
+				if property.usage & PROPERTY_USAGE_STORAGE:
+					values[property.name] = node.get(property.name)
+			node.set_meta(Exporter.TRANSLATED_META, {
+				"component": translated[script.resource_path], "script": script, "values": values })
 			node.set_script(null)
 	# The instances of exported PackedScene fields become nodes of the scene.
 	var exporter := Exporter.new()

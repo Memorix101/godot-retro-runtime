@@ -66,8 +66,9 @@ that picks the platform (`pc`, `dreamcast`, `psp`, `wii` or `xbox`; the editor r
 - **Run the open scene** exports only that scene and starts in it; the packages of the
   other scenes stay as they are.
 - **Stop** ends what the last run started. A new run does that by itself.
-
-Between export and start it runs the platform's build command, if there is one. The
+Between export and start it translates the scripts that were translated to C before
+again (see [translator.md](translator.md)), so the build has the C of the scripts as
+they are saved now, and runs the platform's build command, if there is one. The
 commands are in `retro_local.cfg` in the project folder, a file of the machine it is on
 (do not share it). A command is a program followed by its arguments; `{project}` stands
 for the project folder, `{scene}` for the name of the scene to start with. A key in

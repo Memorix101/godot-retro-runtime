@@ -6,9 +6,11 @@ extends RefCounted
 ## to the signal dock. The runtime knows all of that from the registrations in C and
 ## prints the scripts (`retro --placeholders`); this puts the ones the project has no
 ## class for into res://components. A script that exists is never touched: default
-## values, doc comments and narrower types are added there by hand.
+## values, doc comments and narrower types are added there by hand. A component translated
+## from GDScript has that script already (translator/manifest.gd).
 
 const Packager := preload("packager.gd")
+const Manifest := preload("translator/manifest.gd")
 const OUTPUT_DIR := "res://components"
 const MARKER := "#--- "
 
@@ -43,6 +45,8 @@ static func generate(check_only := false) -> Dictionary:
 	var known := {}
 	for entry: Dictionary in ProjectSettings.get_global_class_list():
 		known[String(entry["class"])] = true
+	for component: String in Manifest.read().values():
+		known[component] = true
 	for name_of_class: String in scripts:
 		var text: String = scripts[name_of_class].strip_edges() + "\n"
 		# The class name is left out for the check: the class may exist already.

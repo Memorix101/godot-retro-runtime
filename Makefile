@@ -53,25 +53,26 @@ SCENES := scenes/main_menu.tscn scenes/test_track.tscn scenes/sprites_2d.tscn \
           scenes/island.tscn scenes/ball_roll.tscn scenes/stunt_track.tscn scenes/features.tscn \
           scenes/airplane.tscn scenes/highway_title.tscn scenes/highway.tscn \
           scenes/neonleague_title.tscn scenes/neonleague.tscn scenes/starter_racing.tscn \
-          scenes/spelunky_title.tscn scenes/spelunky_level.tscn
+          scenes/spelunky_title.tscn scenes/spelunky_level.tscn scenes/kenney_racing.tscn
 # Scenes that are instanced by the ones above.
 PARTS  := $(wildcard scenes/platformer/*.tscn scenes/parts/*.tscn scenes/racing/*.tscn \
                     scenes/airplane/*.tscn scenes/highway/*.tscn scenes/neonleague/*.tscn \
-                    scenes/starter_racing/*.tscn scenes/spelunky/*.tscn)
+                    scenes/starter_racing/*.tscn scenes/spelunky/*.tscn \
+                    scenes/kenney_racing/*.tscn)
 
 CORE_SRC := $(wildcard runtime/core/*.c)
-GAME_SRC := $(wildcard runtime/game/*.c)
+GAME_SRC := $(wildcard runtime/game/*.c runtime/game/gen/*.c)
 PC_SRC   := runtime/main.c runtime/platform/rr_file_stdio.c runtime/platform/pc/pc_raylib.c
-HEADERS  := $(wildcard runtime/core/*.h runtime/game/*.h runtime/third_party/*/*.h)
+HEADERS  := $(wildcard runtime/core/*.h runtime/game/*.h runtime/game/gen/*.h runtime/third_party/*/*.h)
 
 RUNTIME := $(BUILD)/pc/retro$(EXE)
 RPKDUMP := $(BUILD)/tools/rpkdump$(EXE)
 
 EXPORT  = $(GODOT) --headless --path . --script res://addons/retro_runtime/export_cli.gd --
-ADDON  := $(wildcard addons/retro_runtime/*.gd addons/retro_runtime/bakers/*.gd)
+ADDON  := $(wildcard addons/retro_runtime/*.gd addons/retro_runtime/bakers/*.gd addons/retro_runtime/translator/*.gd)
 ASSETS := $(wildcard assets/*/*.png assets/*/*.wav assets/*/*.import \
                     assets/kenney/*/*.obj assets/kenney/*/*.mtl assets/kenney/*/*/*.png)
-EXPORT_DEPS := $(ADDON) $(wildcard components/*.gd components/tests/*.gd) project.godot $(BUILD)/.imported
+EXPORT_DEPS := $(ADDON) $(wildcard components/*.gd components/tests/*.gd scenes/kenney_racing/*.gd runtime/game/gen/translated.txt) project.godot $(BUILD)/.imported
 
 .PHONY: all raylib packages dist test run clean
 

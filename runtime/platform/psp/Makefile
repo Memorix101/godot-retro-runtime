@@ -22,10 +22,10 @@ ifeq ($(PSPSDK),)
 $(error psp-config is not on the PATH: set PSPDEV and add $$PSPDEV/bin to the PATH)
 endif
 
-SRC := $(patsubst $(ROOT)/runtime/%,%,$(wildcard $(ROOT)/runtime/core/*.c $(ROOT)/runtime/game/*.c)) \
+SRC := $(patsubst $(ROOT)/runtime/%,%,$(wildcard $(ROOT)/runtime/core/*.c $(ROOT)/runtime/game/*.c $(ROOT)/runtime/game/gen/*.c)) \
        main.c platform/psp/psp_system.c platform/psp/psp_gu.c
 OBJS := $(patsubst %.c,$(BUILD)/obj/%.o,$(SRC))
-HEADERS := $(wildcard $(ROOT)/runtime/core/*.h $(ROOT)/runtime/game/*.h $(ROOT)/runtime/platform/psp/*.h $(ROOT)/runtime/third_party/*/*.h)
+HEADERS := $(wildcard $(ROOT)/runtime/core/*.h $(ROOT)/runtime/game/*.h $(ROOT)/runtime/game/gen/*.h $(ROOT)/runtime/platform/psp/*.h $(ROOT)/runtime/third_party/*/*.h)
 # The packages, and the music files that are streamed next to them.
 RPKS := $(wildcard $(PACKAGES)/*.rpk $(PACKAGES)/*.wav)
 

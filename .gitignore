@@ -20,3 +20,4 @@ flycast.log
 
 # Editor settings
 /.vscode
+runtime/game/gen/*

@@ -41,10 +41,10 @@ else
 $(error GFX must be pvr or gldc, not '$(GFX)')
 endif
 
-SRC := $(patsubst $(ROOT)/runtime/%,%,$(wildcard $(ROOT)/runtime/core/*.c $(ROOT)/runtime/game/*.c)) \
+SRC := $(patsubst $(ROOT)/runtime/%,%,$(wildcard $(ROOT)/runtime/core/*.c $(ROOT)/runtime/game/*.c $(ROOT)/runtime/game/gen/*.c)) \
        main.c platform/rr_file_stdio.c platform/dreamcast/dc_system.c platform/dreamcast/dc_$(GFX).c
 OBJS := $(patsubst %.c,$(BUILD)/obj/%.o,$(SRC))
-HEADERS := $(wildcard $(ROOT)/runtime/core/*.h $(ROOT)/runtime/game/*.h $(ROOT)/runtime/platform/dreamcast/*.h \
+HEADERS := $(wildcard $(ROOT)/runtime/core/*.h $(ROOT)/runtime/game/*.h $(ROOT)/runtime/game/gen/*.h $(ROOT)/runtime/platform/dreamcast/*.h \
                     $(ROOT)/runtime/third_party/*/*.h)
 # The packages, and the music files that are streamed next to them.
 RPKS := $(wildcard $(PACKAGES)/*.rpk $(PACKAGES)/*.wav)

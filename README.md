@@ -11,8 +11,9 @@ A small game runtime in C for retro consoles, with the stock Godot 4 editor as i
 
 Game logic is written in C as components. Each component has a tiny placeholder script in
 the Godot project, so that it can be attached to a node and its fields show in the
-inspector. What a scene uses that the runtime cannot handle stops the export with a
-message that names the node.
+inspector. A component can also be written in GDScript, which a translator turns into C
+(see docs/translator.md). What a scene uses that the runtime cannot handle stops the
+export with a message that names the node.
 
 ## Status
 
@@ -54,6 +55,7 @@ included.
 | [docs/building.md](docs/building.md) | pinned versions, building for PC and the consoles, running from the editor, packaging, runtime options |
 | [docs/scenes.md](docs/scenes.md) | which Godot nodes and properties are supported, and how: the node table, instancing, resources and saved games, light bake, animations, particles, collision |
 | [docs/components.md](docs/components.md) | writing a C component and its placeholder script |
+| [docs/translator.md](docs/translator.md) | translating a GDScript component to C: what it takes, what it writes |
 | [docs/terrain.md](docs/terrain.md) | ground with hills: the `HeightTerrain` editor helper |
 | [docs/demos.md](docs/demos.md) | the demos in this repository and their controls |
 | [docs/dreamcast-backend.md](docs/dreamcast-backend.md) | how the PVR backend works and what was measured |
@@ -74,6 +76,7 @@ runtime/core/           portable C: package loader, scene, components, rendering
 runtime/platform/       pc/ (raylib), dreamcast/ (KallistiOS), psp/ (PSP SDK), wii/ (libogc),
                         xbox/ (nxdk)
 runtime/game/           the components of the demos and tests
+runtime/game/gen/       components translated from GDScript (docs/translator.md)
 runtime/third_party/    code of others: picophysics and Box2D, the physics engines behind
                         RigidBody3D and RigidBody2D
 tools/                  rpkdump (C), and scripts that build the demo and test scenes

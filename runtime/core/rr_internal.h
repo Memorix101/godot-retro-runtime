@@ -13,9 +13,6 @@ void rr_input_update(void);
 void rr_scene_update_subtree(RRScene *scene, Node *root);
 /* Looks the texts of the nodes that translate theirs up again, after a change of locale. */
 void rr_scene_retranslate(RRScene *scene);
-/* World transform of a node from the local transforms as they are right now. `world` of
- * a node is one update old inside a component. */
-void rr_node_world_now(const Node *node, RRMat34 *out);
 /* Remembers the state of the autoload components before the scene goes away. */
 void rr_scene_keep_autoloads(const RRScene *scene);
 

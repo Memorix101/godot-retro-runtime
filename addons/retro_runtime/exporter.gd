@@ -18,6 +18,10 @@ const MAX_BUSES := 16
 const NONE16 := 0xFFFF
 const NONE32 := 0xFFFFFFFF
 
+## Set on a node whose script was translated to C (translator/manifest.gd) and taken off
+## for the export by platforms.gd: { component, script, values } with the exported values.
+const TRANSLATED_META := &"retro_translated"
+
 const NODE_NODE := 0
 const NODE_NODE3D := 1
 const NODE_MESH := 2
@@ -495,7 +499,7 @@ func export_scene(root: Node, baker, out_path: String) -> bool:
 				groups.append(String(group))
 		groups.sort()
 
-		var has_component := node.get_script() != null
+		var has_component := node.get_script() != null or node.has_meta(TRANSLATED_META)
 
 		nodes.put_u32(_string(node.name))
 		nodes.put_u16(NONE16 if i == 0 else _node_index[node.get_parent()])
@@ -2420,11 +2424,20 @@ func _music_asset(node: Node, stream: AudioStream) -> int:
 func _write_component(node: Node, index: int, comps: StreamPeerBuffer, fields: StreamPeerBuffer,
 		field_first: int) -> int:
 	var script: Script = node.get_script()
-	var component_name := String(script.get_global_name())
+	var component_name := ""
+	var values := {}
+	if node.has_meta(TRANSLATED_META):
+		# A translated script, taken off for the export (platforms.gd).
+		var note: Dictionary = node.get_meta(TRANSLATED_META)
+		script = note.script
+		component_name = note.component
+		values = note.values
+	else:
+		component_name = String(script.get_global_name())
 	if component_name == "":
 		_fail(node, "the script '%s' has no class_name, so it cannot be matched to a C component"
 				% script.resource_path)
-	var count := _write_fields(node, node, script, fields)
+	var count := _write_fields(node, node, script, fields, values)
 	comps.put_u32(_string(component_name))
 	comps.put_u16(index)
 	comps.put_u16(count)
@@ -2469,16 +2482,17 @@ func _resource_index(node: Node, field: String, resource: Resource) -> int:
 	return index
 
 
-## Writes the exported values of `object` (a node or a resource) with the script `script`.
-## Returns the number of fields written.
-func _write_fields(node: Node, object: Object, script: Script, fields: StreamPeerBuffer) -> int:
+## Writes the exported values of `object` (a node or a resource) with the script `script`, or
+## those in `values` where the script was taken off. Returns the number of fields written.
+func _write_fields(node: Node, object: Object, script: Script, fields: StreamPeerBuffer,
+		values: Dictionary = {}) -> int:
 	var count := 0
 	for property in script.get_script_property_list():
 		var usage: int = property.usage
 		if not (usage & PROPERTY_USAGE_SCRIPT_VARIABLE) or not (usage & PROPERTY_USAGE_STORAGE):
 			continue
 		var property_name: String = property.name
-		var value = object.get(property_name)
+		var value = values[property_name] if values.has(property_name) else object.get(property_name)
 		var field_type := 0
 		var bits := _new_buffer()
 		match property.type:
@@ -2555,7 +2569,7 @@ func _write_connections(conns: StreamPeerBuffer) -> int:
 					_fail(node, "signal '%s' is connected with bound or unbound arguments, "
 							% sig.name + "which is not supported")
 					continue
-				if target.get_script() == null:
+				if target.get_script() == null and not target.has_meta(TRANSLATED_META):
 					_fail(node, "signal '%s' is connected to node '%s', which has no component"
 							% [sig.name, _node_path(target)])
 					continue
@@ -3302,7 +3316,7 @@ func _animations_asset(player: AnimationPlayer) -> int:
 						kind = TRACK_VALUE
 				Animation.TYPE_METHOD:
 					kind = TRACK_METHOD
-					if target.get_script() == null:
+					if target.get_script() == null and not target.has_meta(TRANSLATED_META):
 						_fail(player, what + "the node has no component whose handlers could be called")
 						continue
 			# A track of a skeleton's bone moves the node that stands for the bone

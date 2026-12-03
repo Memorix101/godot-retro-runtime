@@ -36,9 +36,9 @@ AR    := $(NXDK_DIR)/bin/nxdk-lib
 CXBE  := $(NXDK_DIR)/tools/cxbe/cxbe
 XISO  := $(NXDK_DIR)/tools/extract-xiso/build/extract-xiso
 
-SRC := $(patsubst $(ROOT)/runtime/%,%,$(wildcard $(ROOT)/runtime/core/*.c $(ROOT)/runtime/game/*.c)) \
+SRC := $(patsubst $(ROOT)/runtime/%,%,$(wildcard $(ROOT)/runtime/core/*.c $(ROOT)/runtime/game/*.c $(ROOT)/runtime/game/gen/*.c)) \
        main.c platform/xbox/xbox_system.c platform/xbox/xbox_gl.c
-HEADERS := $(wildcard $(ROOT)/runtime/core/*.h $(ROOT)/runtime/game/*.h $(ROOT)/runtime/platform/xbox/*.h \
+HEADERS := $(wildcard $(ROOT)/runtime/core/*.h $(ROOT)/runtime/game/*.h $(ROOT)/runtime/game/gen/*.h $(ROOT)/runtime/platform/xbox/*.h \
                     $(ROOT)/runtime/third_party/*/*.h)
 # The packages, and the music files that are streamed next to them.
 RPKS := $(wildcard $(PACKAGES)/*.rpk $(PACKAGES)/*.wav)

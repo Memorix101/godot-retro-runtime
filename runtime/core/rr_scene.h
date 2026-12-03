@@ -291,6 +291,10 @@ Node *rr_scene_find_tagged(RRScene *scene, const char *tag, const Node *after);
 /* Next direct child of `parent` after `after` in tree order (NULL starts at the first). */
 Node *rr_node_child(Node *parent, const Node *after);
 
+/* World transform of a node from the local transforms as they are right now. `world` of
+ * a node is one update old inside a component. */
+void rr_node_world_now(const Node *node, RRMat34 *out);
+
 /* Scene instancing, after PackedScene.instantiate() and Node.queue_free().
  *
  * A component exports a PackedScene together with an int named `<field>_max`. The

@@ -3,8 +3,9 @@ extends RefCounted
 ## platform start (an emulator, a loader for the console).
 ##
 ## Godot never runs the game itself, so this is what stands in for its play buttons. The
-## steps are: export the scenes for the platform into build/pkg/<platform>/, run the
-## platform's build command if it has one, start its run command.
+## steps are: export the scenes for the platform into build/pkg/<platform>/, translate the
+## GDScript components to C and run the platform's build command if it has one, start its
+## run command. build() does the middle step alone.
 ##
 ## The commands are in res://retro_local.cfg, a file of the machine it is on (compilers
 ## and emulators are somewhere else on every machine). One section per platform, and
@@ -35,6 +36,8 @@ extends RefCounted
 
 const Platforms := preload("platforms.gd")
 const Packager := preload("packager.gd")
+const Translator := preload("translator/gd_translator.gd")
+const Manifest := preload("translator/manifest.gd")
 
 const CONFIG_PATH := "res://retro_local.cfg"
 const PACKAGE_DIR := "res://build/pkg"
@@ -84,19 +87,11 @@ static func run(host: Node, platform: String, scene_path: String = "") -> Packed
 	if not errors.is_empty():
 		return errors
 
-	var values := {
-		"project": ProjectSettings.globalize_path("res://").trim_suffix("/"),
-		"scene": start.get_file().get_basename(),
-		"exe": Packager.runtime_exe(),
-	}
+	var values := _values(start)
 	var build := _fill(commands.build, values)
 	if not build.is_empty():
-		print("Retro run: ", " ".join(build))
-		var result: Dictionary = await _execute(host, build)
-		if result.code != 0:
-			var lines: PackedStringArray = result.output.strip_edges().split("\n")
-			errors.append("the build command of '%s' failed (exit code %d): %s\n%s" % [platform,
-					result.code, " ".join(build), "\n".join(lines.slice(-BUILD_OUTPUT_LINES))])
+		errors = await _build(host, platform, build)
+		if not errors.is_empty():
 			return errors
 
 	var command := _fill(commands.run, values)
@@ -112,6 +107,54 @@ static func run(host: Node, platform: String, scene_path: String = "") -> Packed
 	return errors
 
 
+## Translates the GDScript components to C and runs the build command of `platform`, for
+## the project's main scene, without exporting or starting anything. Returns the error
+## messages. A coroutine, as run().
+static func build(host: Node, platform: String) -> PackedStringArray:
+	var errors := PackedStringArray()
+	if not Platforms.names().has(platform):
+		errors.append("unknown platform '%s' (known: %s)" % [platform, ", ".join(Platforms.names())])
+		return errors
+	var commands := _commands(platform, errors, false)
+	if not errors.is_empty():
+		return errors
+	var command := _fill(commands.build, _values(Platforms.main_scene()))
+	if command.is_empty():
+		errors.append(("there is no command that builds the game for '%s'. Add one to %s:\n\n"
+				+ "[%s.%s]\nbuild=[\"<program>\", \"<argument>\", ...]\n\n(see addons/retro_runtime/runner.gd)")
+				% [platform, CONFIG_PATH, platform, _os_name()])
+		return errors
+	return await _build(host, platform, command)
+
+
+## Translates the scripts of the translator's list again, so that the build has the C of
+## the scripts as they are now, then runs the build command.
+static func _build(host: Node, platform: String, command: PackedStringArray) -> PackedStringArray:
+	var errors := PackedStringArray()
+	var scripts := PackedStringArray(Manifest.read().keys())
+	if not scripts.is_empty():
+		var translator := Translator.new()
+		if not translator.translate(scripts):
+			for message in translator.errors:
+				errors.append("translating to C: " + message)
+			return errors
+	print("Retro build: ", " ".join(command))
+	var result: Dictionary = await _execute(host, command)
+	if result.code != 0:
+		var lines: PackedStringArray = result.output.strip_edges().split("\n")
+		errors.append("the build command of '%s' failed (exit code %d): %s\n%s" % [platform,
+				result.code, " ".join(command), "\n".join(lines.slice(-BUILD_OUTPUT_LINES))])
+	return errors
+
+
+static func _values(start_scene: String) -> Dictionary:
+	return {
+		"project": ProjectSettings.globalize_path("res://").trim_suffix("/"),
+		"scene": start_scene.get_file().get_basename(),
+		"exe": Packager.runtime_exe(),
+	}
+
+
 ## Ends the game the last run() started, if it is still running.
 static func stop() -> void:
 	if _pid != -1 and OS.is_process_running(_pid):
@@ -119,8 +162,9 @@ static func stop() -> void:
 	_pid = -1
 
 
-## The build and run command of a platform from the file of this machine.
-static func _commands(platform: String, errors: PackedStringArray) -> Dictionary:
+## The build and run command of a platform from the file of this machine. `need_run`: a
+## missing run command is an error.
+static func _commands(platform: String, errors: PackedStringArray, need_run: bool = true) -> Dictionary:
 	var commands := {"build": [], "run": PC_RUN if platform == "pc" else []}
 	var config := ConfigFile.new()
 	if FileAccess.file_exists(CONFIG_PATH):
@@ -141,7 +185,7 @@ static func _commands(platform: String, errors: PackedStringArray) -> Dictionary
 					% [CONFIG_PATH, section, key])
 			return commands
 		commands[key] = value
-	if commands.run.is_empty():
+	if need_run and commands.run.is_empty():
 		errors.append(("there is no command that starts the game on '%s'. Add one to %s:\n\n"
 				+ "[%s]\nrun=[\"<program>\", \"<argument>\", ...]\n\n(see addons/retro_runtime/runner.gd)")
 				% [platform, CONFIG_PATH, os_section])
