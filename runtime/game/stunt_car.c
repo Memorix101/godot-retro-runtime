@@ -40,9 +40,8 @@
  * their own, because on a pad the buttons of jump and ui_cancel are gas and brake. */
 #include <math.h>
 #include <stdio.h>
-#include <string.h>
 
-#include "../core/rr_scene.h"
+#include "../core/gd_api.h"
 
 #define MAX_CHECKPOINTS 8
 #define WHEELS          4
@@ -95,8 +94,8 @@ typedef struct {
     const char *menu_scene;   /* exported */
 
     int   act_gas, act_brake, act_left, act_right, act_reset, act_cancel;
-    float forward[3], up[3];       /* the way the nose points and what is up for the car, unit length */
-    float spin[3];                 /* how the car turns: axis times radians per second */
+    GdVec3 forward, up;            /* the way the nose points and what is up for the car, unit length */
+    GdVec3 spin;                   /* how the car turns: axis times radians per second */
     float hit_ago;                 /* seconds since the body last met a rail or a wall */
     float speed;                   /* along the nose, metres per second */
     float steering;                /* the stick, smoothed: -1 left .. 1 right */
@@ -106,9 +105,9 @@ typedef struct {
     int   on_road;                 /* wheels that carry the car */
     float stuck;                   /* seconds it has been lying still without a wheel on the road */
     float model_scale;
-    float cam_forward[3], cam_up[3]; /* the directions of the camera, which follow more slowly */
+    GdVec3 cam_forward, cam_up;    /* the directions of the camera, which follow more slowly */
     float cam_back, cam_height;    /* where the camera is, in those directions */
-    float home[3], home_forward[3], home_up[3]; /* where the car is put back */
+    GdVec3 home, home_forward, home_up; /* where the car is put back */
     Node *passed[MAX_CHECKPOINTS]; /* the checkpoints gone through, each once */
     int   passed_count, checkpoint_total;
     bool  running;                 /* the clock runs */
@@ -124,47 +123,23 @@ typedef struct {
 #define SAVE_NAME  "RR_STUNT"
 #define SAVE_MAGIC 0x53544E31u
 
-static float dot(const float *a, const float *b)
+/* A vector brought to unit length. One that is next to nothing stays as it is. */
+static GdVec3 unit(GdVec3 v)
 {
-    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    const float length = gd_v3_length(v);
+    return length > 0.00001f ? gd_v3_divf(v, length) : v;
 }
 
-static void cross(const float *a, const float *b, float *out)
+/* `v` moved a part of the way to `to` and brought back to unit length. */
+static GdVec3 lean(GdVec3 v, GdVec3 to, float part)
 {
-    out[0] = a[1] * b[2] - a[2] * b[1];
-    out[1] = a[2] * b[0] - a[0] * b[2];
-    out[2] = a[0] * b[1] - a[1] * b[0];
+    return unit(gd_v3_lerp(v, to, part));
 }
 
-static void normalize(float *v)
+/* `v` without what points along `axis`, brought back to unit length. */
+static GdVec3 square(GdVec3 v, GdVec3 axis)
 {
-    const float length = sqrtf(dot(v, v));
-    if (length > 0.00001f) {
-        v[0] /= length;
-        v[1] /= length;
-        v[2] /= length;
-    }
-}
-
-/* Moves `v` a part of the way to `to` and brings it back to unit length. */
-static void lean(float *v, const float *to, float part)
-{
-    int k;
-    for (k = 0; k < 3; k++) {
-        v[k] += (to[k] - v[k]) * part;
-    }
-    normalize(v);
-}
-
-/* Takes out of `v` what points along `axis` and brings it back to unit length. */
-static void square(float *v, const float *axis)
-{
-    const float along = dot(v, axis);
-    int         k;
-    for (k = 0; k < 3; k++) {
-        v[k] -= axis[k] * along;
-    }
-    normalize(v);
+    return unit(gd_v3_slide(v, axis));
 }
 
 /* A push on the car at a place that is `arm` away from its middle: it changes the
@@ -174,19 +149,16 @@ static void square(float *v, const float *axis)
  * may twist under the car (in a loop that goes to the side, the load lies on two
  * wheels across the car, and the springs would turn it out of the loop). Only the tyres
  * say where the car turns to. */
-static void kick(StuntCar *c, float *v, const float *right, const float *arm, const float *push, bool steer)
+static void kick(StuntCar *c, GdVec3 *v, GdVec3 right, GdVec3 arm, GdVec3 push, bool steer)
 {
-    float twist[3], pitch, yaw, roll;
-    int   k;
+    const GdVec3 twist = gd_v3_cross(arm, push);
+    const float  pitch = gd_v3_dot(twist, right) / INERTIA_PITCH;
+    const float  yaw = steer ? gd_v3_dot(twist, c->up) / INERTIA_YAW : 0.0f;
+    const float  roll = gd_v3_dot(twist, c->forward) / INERTIA_ROLL;
 
-    cross(arm, push, twist);
-    pitch = dot(twist, right) / INERTIA_PITCH;
-    yaw   = steer ? dot(twist, c->up) / INERTIA_YAW : 0.0f;
-    roll  = dot(twist, c->forward) / INERTIA_ROLL;
-    for (k = 0; k < 3; k++) {
-        v[k]       += push[k];
-        c->spin[k] += right[k] * pitch + c->up[k] * yaw + c->forward[k] * roll;
-    }
+    *v      = gd_v3_add(*v, push);
+    c->spin = gd_v3_add(c->spin, gd_v3_add(gd_v3_add(gd_v3_scale(right, pitch), gd_v3_scale(c->up, yaw)),
+                                           gd_v3_scale(c->forward, roll)));
 }
 
 static void show_time(StuntCar *c)
@@ -219,10 +191,9 @@ static void show_info(StuntCar *c)
 
 static void stunt_car_ready(Node *self, StuntCar *c)
 {
-    const float *m = self->local.m;
-    StuntSave    save;
-    Node        *n = NULL;
-    int          k;
+    const GdTransform start = gd_get_transform(self);
+    StuntSave         save;
+    Node             *n = NULL;
 
     c->act_gas    = rr_action(self->scene, "accelerate");
     c->act_brake  = rr_action(self->scene, "brake");
@@ -231,25 +202,22 @@ static void stunt_car_ready(Node *self, StuntCar *c)
     c->act_reset  = rr_action(self->scene, "respawn");
     c->act_cancel = rr_action(self->scene, "leave");
     /* The car starts the way its node stands in the scene: -Z of the node is forward. */
-    for (k = 0; k < 3; k++) {
-        c->forward[k] = c->cam_forward[k] = c->home_forward[k] = -m[6 + k];
-        c->up[k] = c->cam_up[k] = c->home_up[k] = m[3 + k];
-        c->home[k] = m[9 + k];
-    }
+    c->forward = c->cam_forward = c->home_forward = gd_v3_neg(start.basis.z);
+    c->up = c->cam_up = c->home_up = start.basis.y;
+    c->home        = start.origin;
     c->hit_ago     = 100.0f;
     c->model_scale = 1.0f;
     if (c->model != NULL) {
-        c->model_scale = sqrtf(dot(c->model->local.m, c->model->local.m));
+        c->model_scale = gd_v3_length(gd_get_basis(c->model).x);
     }
     c->cam_back   = 6.5f;
     c->cam_height = 2.6f;
     if (c->camera != NULL) {
         /* Where the camera is in the scene says how far behind and above the car it stays.
          * The two must have the same parent. */
-        const float d[3] = { c->camera->local.m[9] - m[9], c->camera->local.m[10] - m[10],
-                             c->camera->local.m[11] - m[11] };
-        c->cam_back   = -dot(d, c->forward);
-        c->cam_height = dot(d, c->up);
+        const GdVec3 d = gd_v3_sub(gd_get_position(c->camera), start.origin);
+        c->cam_back   = -gd_v3_dot(d, c->forward);
+        c->cam_height = gd_v3_dot(d, c->up);
     }
     while ((n = rr_scene_find_tagged(self->scene, "checkpoint", n)) != NULL) {
         c->checkpoint_total++;
@@ -267,19 +235,20 @@ static void pose_model(StuntCar *c)
 {
     if (c->model != NULL) {
         const float yaw = 0.6f * c->slip, s = sinf(yaw) * c->model_scale, k = cosf(yaw) * c->model_scale;
-        float      *m = c->model->local.m;
-        m[0] = k;    m[1] = 0.0f;           m[2] = -s;
-        m[3] = 0.0f; m[4] = c->model_scale; m[5] = 0.0f;
-        m[6] = s;    m[7] = 0.0f;           m[8] = k;
+        GdBasis     basis;
+        basis.x = gd_v3(k, 0.0f, -s);
+        basis.y = gd_v3(0.0f, c->model_scale, 0.0f);
+        basis.z = gd_v3(s, 0.0f, k);
+        gd_set_basis(c->model, basis);
     }
 }
 
-static void place_camera(StuntCar *c, const float *pos, const float *v, float dt)
+static void place_camera(StuntCar *c, GdVec3 pos, GdVec3 v, float dt)
 {
-    const float moving = sqrtf(dot(v, v));
-    const float part = 5.0f * dt < 1.0f ? 5.0f * dt : 1.0f;
-    float       look[3], eye[3], x[3], y[3], z[3], *m;
-    int         k;
+    const float moving = gd_v3_length(v);
+    const float part = gd_minf(5.0f * dt, 1.0f);
+    GdVec3      eye;
+    GdBasis     basis;
 
     if (c->camera == NULL) {
         return;
@@ -288,55 +257,38 @@ static void place_camera(StuntCar *c, const float *pos, const float *v, float dt
      * at from behind. What is up for the camera is what is up for the car as long as a
      * wheel is on the road: it goes through the loop with it, but does not tumble with a
      * car that falls. */
-    for (k = 0; k < 3; k++) {
-        look[k] = moving > 4.0f && c->speed > 0.0f ? v[k] / moving : c->forward[k];
-    }
-    lean(c->cam_forward, look, part);
+    c->cam_forward = lean(c->cam_forward, moving > 4.0f && c->speed > 0.0f ? gd_v3_divf(v, moving) : c->forward, part);
     if (c->on_road > 0) {
-        lean(c->cam_up, c->up, part * 1.4f < 1.0f ? part * 1.4f : 1.0f);
+        c->cam_up = lean(c->cam_up, c->up, gd_minf(part * 1.4f, 1.0f));
     }
-    square(c->cam_up, c->cam_forward);
-    for (k = 0; k < 3; k++) {
-        eye[k] = pos[k] - c->cam_forward[k] * c->cam_back + c->cam_up[k] * c->cam_height;
-        z[k]   = eye[k] - (pos[k] + c->cam_up[k] * 1.0f); /* a camera looks along its -Z */
-    }
-    normalize(z);
-    cross(c->cam_up, z, x);
-    normalize(x);
-    cross(z, x, y);
-    m = c->camera->local.m;
-    for (k = 0; k < 3; k++) {
-        m[k]     = x[k];
-        m[3 + k] = y[k];
-        m[6 + k] = z[k];
-        m[9 + k] = eye[k];
-    }
+    c->cam_up = square(c->cam_up, c->cam_forward);
+    eye = gd_v3_add(gd_v3_sub(pos, gd_v3_scale(c->cam_forward, c->cam_back)), gd_v3_scale(c->cam_up, c->cam_height));
+    /* A camera looks along its -Z: at a place one metre above the car. */
+    basis.z = unit(gd_v3_sub(eye, gd_v3_add(pos, c->cam_up)));
+    basis.x = unit(gd_v3_cross(c->cam_up, basis.z));
+    basis.y = gd_v3_cross(basis.z, basis.x);
+    gd_set_transform(c->camera, gd_xform(basis, eye));
 }
 
 /* Takes from the body where the car is, how it stands, how it moves and how it turns. The
  * node is a RigidBody3D below a parent that does not move, so the way the node stands is
  * the way the car stands in the world: X to its right, Y up, -Z forward. It also notes
  * whether the body met something other than the road in the last step. */
-static void body_read(StuntCar *c, Node *self, float *v, float *right, float dt)
+static void body_read(StuntCar *c, Node *self, GdVec3 *v, GdVec3 *right, float dt)
 {
-    const float *m = self->local.m;
-    float        normal[3];
-    int          i, k;
+    const GdBasis basis = gd_get_basis(self);
+    int           i;
 
-    for (k = 0; k < 3; k++) {
-        right[k]      = m[k];
-        c->up[k]      = m[3 + k];
-        c->forward[k] = -m[6 + k];
-    }
-    rr_rigid_body_get_linear_velocity(self, v);
-    rr_rigid_body_get_angular_velocity(self, c->spin);
+    *right     = basis.x;
+    c->up      = basis.y;
+    c->forward = gd_v3_neg(basis.z);
+    *v         = gd_get_linear_velocity(self);
+    c->spin    = gd_get_angular_velocity(self);
     /* A contact that pushes along the car's up is the road (or the roof on it); one that
      * pushes across is a rail or a wall. */
     c->hit_ago += dt;
-    for (i = 0; i < rr_rigid_body_get_contact_count(self); i++) {
-        float along;
-        rr_rigid_body_get_contact_normal(self, i, normal);
-        along = dot(normal, c->up);
+    for (i = 0; i < gd_get_contact_count(self); i++) {
+        const float along = gd_v3_dot(gd_get_contact_local_normal(self, i), c->up);
         if (along < 0.7f && along > -0.7f) {
             c->hit_ago = 0.0f;
         }
@@ -347,21 +299,16 @@ static void body_read(StuntCar *c, Node *self, float *v, float *right, float dt)
  * is moved, and its body follows. */
 static void put_back(Node *self, StuntCar *c)
 {
-    static const float still[3] = { 0.0f, 0.0f, 0.0f };
-    float              right[3];
-    int                k;
+    GdBasis basis;
 
-    cross(c->home_forward, c->home_up, right);
-    for (k = 0; k < 3; k++) {
-        self->local.m[k]     = right[k];
-        self->local.m[3 + k] = c->home_up[k];
-        self->local.m[6 + k] = -c->home_forward[k];
-        self->local.m[9 + k] = c->home[k];
-        c->cam_forward[k]    = c->home_forward[k];
-        c->cam_up[k]         = c->home_up[k];
-    }
-    rr_rigid_body_set_linear_velocity(self, still);
-    rr_rigid_body_set_angular_velocity(self, still);
+    basis.x = gd_v3_cross(c->home_forward, c->home_up);
+    basis.y = c->home_up;
+    basis.z = gd_v3_neg(c->home_forward);
+    gd_set_transform(self, gd_xform(basis, c->home));
+    c->cam_forward = c->home_forward;
+    c->cam_up      = c->home_up;
+    gd_set_linear_velocity(self, GD_V3_ZERO);
+    gd_set_angular_velocity(self, GD_V3_ZERO);
     c->speed = c->slip = c->steering = c->stuck = c->loose = 0.0f;
     c->hit_ago  = 100.0f;
     c->drifting = false;
@@ -370,24 +317,27 @@ static void put_back(Node *self, StuntCar *c)
 static void stunt_car_update(Node *self, StuntCar *c, float frame_dt)
 {
     /* A long frame must not blow up the springs. */
-    const float dt = frame_dt < 1.0f / 30.0f ? frame_dt : 1.0f / 30.0f;
+    const float dt = gd_minf(frame_dt, 1.0f / 30.0f);
     Node       *wheels[WHEELS];
-    float      *pos = &self->local.m[9];
-    float       v[3], right[3], gas, braking, steer_to, blend;
+    GdVec3      pos, v, right;
+    float       gas, braking, steer_to, blend;
     /* The wheels that carry the car: where each touches the road, seen from the world and
      * from the middle of the car, what is up for the road there, and its load. */
-    float       point[WHEELS][3], arm[WHEELS][3], normal[WHEELS][3], load[WHEELS];
+    GdVec3      point[WHEELS], arm[WHEELS], normal[WHEELS];
+    float       load[WHEELS];
     bool        on[WHEELS];
-    int         i, k;
+    int         i;
 
     if (rr_action_pressed(c->act_cancel)) {
         rr_change_scene(c->menu_scene);
         return;
     }
-    if (pos[1] < c->fall_limit || c->stuck > 1.3f || (rr_action_pressed(c->act_reset) && c->done <= 0.0f)) {
+    if (gd_get_position(self).y < c->fall_limit || c->stuck > 1.3f ||
+        (rr_action_pressed(c->act_reset) && c->done <= 0.0f)) {
         put_back(self, c);
     }
-    body_read(c, self, v, right, dt);
+    pos = gd_get_position(self);
+    body_read(c, self, &v, &right, dt);
 
     gas      = rr_action_strength(c->act_gas);
     braking  = rr_action_strength(c->act_brake);
@@ -410,10 +360,10 @@ static void stunt_car_update(Node *self, StuntCar *c, float frame_dt)
     }
     show_time(c);
     /* The wheels do not jump to where the stick is. */
-    blend = 7.0f * dt < 1.0f ? 7.0f * dt : 1.0f;
+    blend = gd_minf(7.0f * dt, 1.0f);
     c->steering += (steer_to - c->steering) * blend;
 
-    cross(c->forward, c->up, right);
+    right = gd_v3_cross(c->forward, c->up);
 
     /* The wheels, after the raycast vehicle that Godot's VehicleBody3D is too. Each wheel
      * is where its ray node is below the car, in the car's own directions: X to the right,
@@ -426,29 +376,29 @@ static void stunt_car_update(Node *self, StuntCar *c, float frame_dt)
     wheels[3] = c->wheel_rr;
     c->on_road = 0;
     for (i = 0; i < WHEELS; i++) {
-        float mount[3], at[3], length, pressed, closing, force;
+        GdVec3 place, mount, at;
+        float  length, pressed, closing, force;
 
         on[i]   = false;
         load[i] = 0.0f;
         if (wheels[i] == NULL) {
             continue;
         }
-        rr_raycast_force_update(wheels[i]);
-        if (!rr_raycast_is_colliding(wheels[i])) {
+        gd_force_raycast_update(wheels[i]);
+        if (!gd_is_colliding(wheels[i])) {
             continue;
         }
-        rr_raycast_get_collision_normal(wheels[i], normal[i]);
-        rr_raycast_get_collision_point(wheels[i], point[i]);
-        if (dot(normal[i], c->up) < 0.3f) {
+        normal[i] = gd_get_collision_normal(wheels[i]);
+        point[i]  = gd_get_collision_point(wheels[i]);
+        if (gd_v3_dot(normal[i], c->up) < 0.3f) {
             continue; /* the side of a rail is no road */
         }
-        for (k = 0; k < 3; k++) {
-            mount[k]  = right[k] * wheels[i]->local.m[9] + c->up[k] * wheels[i]->local.m[10] -
-                        c->forward[k] * wheels[i]->local.m[11];
-            at[k]     = pos[k] + mount[k] - point[i][k];
-            arm[i][k] = point[i][k] - pos[k];
-        }
-        length  = dot(at, c->up);
+        place   = gd_get_position(wheels[i]);
+        mount   = gd_v3_sub(gd_v3_add(gd_v3_scale(right, place.x), gd_v3_scale(c->up, place.y)),
+                            gd_v3_scale(c->forward, place.z));
+        at      = gd_v3_sub(gd_v3_add(pos, mount), point[i]);
+        arm[i]  = gd_v3_sub(point[i], pos);
+        length  = gd_v3_dot(at, c->up);
         pressed = c->suspension - length;
         if (pressed <= 0.0f) {
             continue; /* the wheel hangs in the air */
@@ -462,8 +412,7 @@ static void stunt_car_update(Node *self, StuntCar *c, float frame_dt)
             pressed += 4.0f * (pressed - 0.25f); /* the stop at the end of the spring */
         }
         /* How fast this corner of the car comes towards the road. */
-        cross(c->spin, mount, at);
-        closing = (v[0] + at[0]) * normal[i][0] + (v[1] + at[1]) * normal[i][1] + (v[2] + at[2]) * normal[i][2];
+        closing = gd_v3_dot(gd_v3_add(v, gd_v3_cross(c->spin, mount)), normal[i]);
         force   = c->spring * pressed - c->damping * closing;
         if (force <= 0.0f) {
             continue; /* a spring pushes, it does not pull */
@@ -472,10 +421,7 @@ static void stunt_car_update(Node *self, StuntCar *c, float frame_dt)
             force = 150.0f; /* a hard landing must not throw the car */
         }
         load[i] = force;
-        for (k = 0; k < 3; k++) {
-            at[k] = normal[i][k] * force * dt;
-        }
-        kick(c, v, right, mount, at, false);
+        kick(c, &v, right, mount, gd_v3_scale(gd_v3_scale(normal[i], force), dt), false);
     }
 
     if (c->on_road > 0) {
@@ -487,12 +433,13 @@ static void stunt_car_update(Node *self, StuntCar *c, float frame_dt)
          * lets through: asked for more, the tyre slides and passes on what it can. So a
          * car that is steered too hard for its speed runs wide, one that is braked hard
          * in a turn slides, and one that is pressed down by the air holds more. */
-        const float along = dot(v, c->forward);
+        const float along = gd_v3_dot(v, c->forward);
         const float fast = fabsf(along) < c->max_speed ? fabsf(along) / c->max_speed : 1.0f;
         /* Where the car is going, as an angle to where its nose points: right is positive. */
-        const float going = along > 5.0f ? atan2f(dot(v, right), along) : 0.0f;
-        float       side_push[WHEELS], along_push[WHEELS], axle[WHEELS][3], roll[WHEELS][3];
-        float       lift, lock, before[3];
+        const float going = along > 5.0f ? atan2f(gd_v3_dot(v, right), along) : 0.0f;
+        float       side_push[WHEELS], along_push[WHEELS];
+        GdVec3      axle[WHEELS], roll[WHEELS], before, drag, press;
+        float       lift, lock;
 
         /* The front wheels turn less the faster the car goes. In a drift they also turn a
          * part of the way towards where the car is going by themselves, as the wheels of
@@ -500,27 +447,23 @@ static void stunt_car_update(Node *self, StuntCar *c, float frame_dt)
          * not, or the nose would follow every little slide and the car would wander (out
          * of the loop, for one). */
         lock = c->steering * (c->steer + (c->steer_fast - c->steer) * fast) + CASTER * going * c->loose;
-        lock = lock > c->steer ? c->steer : (lock < -c->steer ? -c->steer : lock);
+        lock = gd_clampf(lock, -c->steer, c->steer);
 
         for (i = 0; i < WHEELS; i++) {
             const bool front = i < 2;
-            float      wheel_way[3], at[3], there[3], limit, across, wish;
+            GdVec3     wheel_way, there;
+            float      limit, across, wish;
 
             side_push[i] = along_push[i] = 0.0f;
             if (!on[i]) {
                 continue;
             }
-            for (k = 0; k < 3; k++) {
-                wheel_way[k] = front ? c->forward[k] * cosf(lock) + right[k] * sinf(lock) : c->forward[k];
-            }
-            cross(wheel_way, normal[i], axle[i]);
-            normalize(axle[i]);
-            cross(normal[i], axle[i], roll[i]); /* the way the wheel rolls, in the road */
-            cross(c->spin, arm[i], at);
-            for (k = 0; k < 3; k++) {
-                there[k] = v[k] + at[k]; /* how the car moves where this wheel is */
-            }
-            across       = dot(there, axle[i]);
+            wheel_way = front ? gd_v3_add(gd_v3_scale(c->forward, cosf(lock)), gd_v3_scale(right, sinf(lock)))
+                              : c->forward;
+            axle[i]      = unit(gd_v3_cross(wheel_way, normal[i]));
+            roll[i]      = gd_v3_cross(normal[i], axle[i]);           /* the way the wheel rolls, in the road */
+            there        = gd_v3_add(v, gd_v3_cross(c->spin, arm[i])); /* how the car moves where this wheel is */
+            across       = gd_v3_dot(there, axle[i]);
             side_push[i] = -TYRE_HOLD * across;
 
             if (braking > 0.0f && (along > 0.5f || c->done > 0.0f)) {
@@ -528,8 +471,7 @@ static void stunt_car_update(Node *self, StuntCar *c, float frame_dt)
                  * wheels a little harder than the front ones: braking into a turn makes
                  * the tail light, the way one starts a drift. */
                 wish          = braking * c->brake * (front ? 0.2f : 0.3f) * dt;
-                along_push[i] = -dot(there, roll[i]);
-                along_push[i] = along_push[i] > wish ? wish : (along_push[i] < -wish ? -wish : along_push[i]);
+                along_push[i] = gd_clampf(-gd_v3_dot(there, roll[i]), -wish, wish);
             } else if (!front && gas > 0.0f && along < c->max_speed) {
                 along_push[i] = gas * c->engine / 2.0f * dt;
             } else if (!front && braking > 0.0f && along > -8.0f) {
@@ -543,8 +485,8 @@ static void stunt_car_update(Node *self, StuntCar *c, float frame_dt)
             limit = load[i] * dt * c->grip * (1.0f - (1.0f - c->drift) * c->loose);
             if (c->loose > 0.5f) {
                 wish          = load[i] * dt * c->grip;
-                side_push[i]  = side_push[i] > limit ? limit : (side_push[i] < -limit ? -limit : side_push[i]);
-                along_push[i] = along_push[i] > wish ? wish : (along_push[i] < -wish ? -wish : along_push[i]);
+                side_push[i]  = gd_clampf(side_push[i], -limit, limit);
+                along_push[i] = gd_clampf(along_push[i], -wish, wish);
             } else {
                 wish = sqrtf(0.25f * along_push[i] * along_push[i] + side_push[i] * side_push[i]);
                 if (wish > limit && wish > 0.0f) {
@@ -553,34 +495,26 @@ static void stunt_car_update(Node *self, StuntCar *c, float frame_dt)
                 }
             }
         }
-        memcpy(before, v, sizeof(before));
+        before = v;
         for (i = 0; i < WHEELS; i++) {
-            float push[3], lever[3];
             if (!on[i]) {
                 continue;
             }
             /* The tyres push nearly at the height of the car's middle, or every hard turn
              * would lay the car on its side and every hard braking stand it on its nose. */
-            lift = dot(arm[i], c->up) * (1.0f - ROLL_INFLUENCE);
-            for (k = 0; k < 3; k++) {
-                push[k]  = roll[i][k] * along_push[i] + axle[i][k] * side_push[i];
-                lever[k] = arm[i][k] - c->up[k] * lift;
-            }
-            kick(c, v, right, lever, push, true);
+            lift = gd_v3_dot(arm[i], c->up) * (1.0f - ROLL_INFLUENCE);
+            kick(c, &v, right, gd_v3_sub(arm[i], gd_v3_scale(c->up, lift)),
+                 gd_v3_add(gd_v3_scale(roll[i], along_push[i]), gd_v3_scale(axle[i], side_push[i])), true);
         }
         if (c->hit_ago < 0.4f && along > 5.0f) {
             /* Right after it met a rail the nose comes round to where the car is going,
              * so that it runs along the rail and does not go on pushing into it. */
-            lift = (-9.0f * going - dot(c->spin, c->up)) * (12.0f * dt < 1.0f ? 12.0f * dt : 1.0f);
-            for (k = 0; k < 3; k++) {
-                c->spin[k] += c->up[k] * lift;
-            }
+            lift    = (-9.0f * going - gd_v3_dot(c->spin, c->up)) * gd_minf(12.0f * dt, 1.0f);
+            c->spin = gd_v3_add(c->spin, gd_v3_scale(c->up, lift));
         }
         /* A car on its wheels does not go on turning by itself for long. */
-        lift = dot(c->spin, c->up) * (YAW_CALM * dt < 1.0f ? YAW_CALM * dt : 1.0f);
-        for (k = 0; k < 3; k++) {
-            c->spin[k] -= c->up[k] * lift;
-        }
+        lift    = gd_v3_dot(c->spin, c->up) * gd_minf(YAW_CALM * dt, 1.0f);
+        c->spin = gd_v3_sub(c->spin, gd_v3_scale(c->up, lift));
 
         /* The drift: a slide at speed that is held, not a turn on the spot. The brake in a
          * turn starts it, above a speed below which a car only turns. While it lasts the
@@ -592,54 +526,47 @@ static void stunt_car_update(Node *self, StuntCar *c, float frame_dt)
          * plus what is missing to the angle that is asked for. When the car runs
          * straight again the tyres catch. */
         c->slip = going;
-        lift = sqrtf(dot(v, v)); /* the speed over the road, whichever way the nose points */
+        lift = gd_v3_length(v); /* the speed over the road, whichever way the nose points */
         if (along > 0.0f &&
             ((lift > DRIFT_SPEED && braking > 0.0f && fabsf(c->steering) > 0.3f) ||
              (lift > DRIFT_SPEED * 0.6f && c->loose > 0.5f && (fabsf(c->steering) > 0.25f || fabsf(going) > 0.12f)))) {
-            c->loose += (1.0f - c->loose) * (8.0f * dt < 1.0f ? 8.0f * dt : 1.0f);
+            c->loose += (1.0f - c->loose) * gd_minf(8.0f * dt, 1.0f);
         } else {
-            c->loose -= c->loose * (4.0f * dt < 1.0f ? 4.0f * dt : 1.0f);
+            c->loose -= c->loose * gd_minf(4.0f * dt, 1.0f);
         }
         c->drifting = c->loose > 0.5f;
         if (c->loose > 0.05f) {
             /* How fast the way bends: the angle between the velocity before the tyres
              * pushed and after, around what is up for the car. Left is positive. */
-            float bend[3], asked, turning, part;
-            cross(before, v, bend);
-            lift    = sqrtf(dot(before, before) * dot(v, v));
-            asked   = lift > 1.0f ? dot(bend, c->up) / lift / dt : 0.0f;
+            const GdVec3 bend = gd_v3_cross(before, v);
+            float        asked, turning, part;
+            lift    = sqrtf(gd_v3_length_squared(before) * gd_v3_length_squared(v));
+            asked   = lift > 1.0f ? gd_v3_dot(bend, c->up) / lift / dt : 0.0f;
             asked  += DRIFT_TURN * (-c->steering * DRIFT_ANGLE - going);
-            turning = dot(c->spin, c->up);
-            part    = 10.0f * c->loose * dt;
-            part    = part < 1.0f ? part : 1.0f;
-            for (k = 0; k < 3; k++) {
-                c->spin[k] += c->up[k] * (asked - turning) * part;
-            }
+            turning = gd_v3_dot(c->spin, c->up);
+            part    = gd_minf(10.0f * c->loose * dt, 1.0f);
+            c->spin = gd_v3_add(c->spin, gd_v3_scale(gd_v3_scale(c->up, asked - turning), part));
         }
 
-        /* The air takes a little speed all the time, and presses a fast car onto the road. */
-        lift = fabsf(along) < c->max_speed * 1.2f ? along : c->max_speed * 1.2f;
-        for (k = 0; k < 3; k++) {
-            v[k] -= c->forward[k] * along * 0.12f * dt + c->up[k] * c->downforce * lift * lift * dt;
-        }
-        c->speed = dot(v, c->forward);
+        /* The air takes a little speed all the time, and presses a fast car onto the road.
+         * (One factor after the other, here and below: the run that the tests replay counts
+         * on the numbers being rounded the same way every time.) */
+        lift  = fabsf(along) < c->max_speed * 1.2f ? along : c->max_speed * 1.2f;
+        drag  = gd_v3_scale(gd_v3_scale(gd_v3_scale(c->forward, along), 0.12f), dt);
+        press = gd_v3_scale(gd_v3_scale(gd_v3_scale(gd_v3_scale(c->up, c->downforce), lift), lift), dt);
+        v     = gd_v3_sub(v, gd_v3_add(drag, press));
+        c->speed = gd_v3_dot(v, c->forward);
     } else {
         /* In the air: the car keeps its spin, and the air turns its nose into the wind.
          * A car that lies on its side or its roof is not in the air: there the body rubs on
          * the road, which stops its sliding and its rolling. */
-        const float flying = sqrtf(dot(v, v));
+        const float flying = gd_v3_length(v);
         if (flying > 5.0f) {
-            const float way[3] = { v[0] / flying, v[1] / flying, v[2] / flying };
-            float       wind[3];
-            cross(c->forward, way, wind);
-            for (k = 0; k < 3; k++) {
-                c->spin[k] += wind[k] * 0.055f * flying * dt;
-            }
+            const GdVec3 wind = gd_v3_cross(c->forward, gd_v3_divf(v, flying));
+            c->spin = gd_v3_add(c->spin, gd_v3_scale(gd_v3_scale(gd_v3_scale(wind, 0.055f), flying), dt));
         }
-        for (k = 0; k < 3; k++) {
-            c->spin[k] -= c->spin[k] * 0.4f * dt;
-        }
-        c->speed    = dot(v, c->forward);
+        c->spin     = gd_v3_sub(c->spin, gd_v3_scale(gd_v3_scale(c->spin, 0.4f), dt));
+        c->speed    = gd_v3_dot(v, c->forward);
         c->slip    -= c->slip * blend;
         c->loose   -= c->loose * blend;
         c->drifting = false;
@@ -648,20 +575,20 @@ static void stunt_car_update(Node *self, StuntCar *c, float frame_dt)
     /* A car that does not stand on its wheels and hardly moves does not get going again:
      * it lies on its roof, or hangs on the edge of the road with a wheel or two in the air.
      * A moment of that and it is put back. */
-    c->stuck = c->on_road < 3 && dot(v, v) < 4.0f ? c->stuck + frame_dt : 0.0f;
+    c->stuck = c->on_road < 3 && gd_v3_length_squared(v) < 4.0f ? c->stuck + frame_dt : 0.0f;
 
     /* What the wheels and the air did goes to the body. The runtime's physics takes it
      * from there after this update: gravity, the move, the turn, and whatever the body
      * meets on its way, a rail, a wall, a crate, or the road when the car comes down on
      * its side or roof. */
-    rr_rigid_body_set_linear_velocity(self, v);
-    rr_rigid_body_set_angular_velocity(self, c->spin);
+    gd_set_linear_velocity(self, v);
+    gd_set_angular_velocity(self, c->spin);
     pose_model(c);
     place_camera(c, pos, v, dt);
 
     if (c->engine_sound != NULL) {
-        const float rev = fabsf(c->speed) / (c->max_speed > 1.0f ? c->max_speed : 1.0f);
-        rr_audio_set_pitch_scale(c->engine_sound, 0.6f + 1.4f * (rev < 1.2f ? rev : 1.2f));
+        const float rev = fabsf(c->speed) / gd_maxf(c->max_speed, 1.0f);
+        rr_audio_set_pitch_scale(c->engine_sound, 0.6f + 1.4f * gd_minf(rev, 1.2f));
     }
     if (c->speed_label != NULL) {
         snprintf(c->speed_text, sizeof(c->speed_text), "%d KM/H", (int)(fabsf(c->speed) * 3.6f));
@@ -672,7 +599,8 @@ static void stunt_car_update(Node *self, StuntCar *c, float frame_dt)
 /* Connected to the `area_entered` signal of the car's hitbox area. */
 static void stunt_car_on_area(Node *self, StuntCar *c, Node *area)
 {
-    int i, k;
+    GdTransform gate;
+    int         i;
 
     if (area == NULL || c->done > 0.0f) {
         return;
@@ -688,15 +616,10 @@ static void stunt_car_on_area(Node *self, StuntCar *c, Node *area)
         }
         /* From now on the car is put back here, standing the way the gate does. The area
          * hangs two metres above the road; the car is put a little above where it rides. */
-        for (k = 0; k < 3; k++) {
-            c->home_forward[k] = -area->world.m[6 + k];
-            c->home_up[k]      = area->world.m[3 + k];
-        }
-        normalize(c->home_forward);
-        normalize(c->home_up);
-        for (k = 0; k < 3; k++) {
-            c->home[k] = area->world.m[9 + k] - c->home_up[k] * (2.0f - c->suspension);
-        }
+        gate            = gd_get_global_transform(area);
+        c->home_forward = unit(gd_v3_neg(gate.basis.z));
+        c->home_up      = unit(gate.basis.y);
+        c->home         = gd_v3_sub(gate.origin, gd_v3_scale(c->home_up, 2.0f - c->suspension));
         show_info(c);
         /* A line for whoever reads the output: the tests do. */
         printf("stunt: checkpoint %d/%d\n", c->passed_count, c->checkpoint_total);

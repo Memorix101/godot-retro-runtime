@@ -149,8 +149,7 @@ static void start_current_level(SpelunkyLevel *lv)
     }
 
     if (lv->camera != NULL) {
-        lv->camera->local.m[9] = lv->world.cam_x;
-        lv->camera->local.m[10] = lv->world.cam_y;
+        gd_set_position_2d(lv->camera, gd_v2(lv->world.cam_x, lv->world.cam_y));
     }
     rr_camera2d_reset_smoothing(lv->world.scene);
 }
@@ -283,8 +282,7 @@ static void update_hud(SpelunkyLevel *lv)
     if (lv->dark_sprite != NULL) {
         sp_set_visible(lv->dark_sprite, g_sp_run.dark_level);
         if (g_sp_run.dark_level) {
-            lv->dark_sprite->local.m[9] = lv->world.cam_x;
-            lv->dark_sprite->local.m[10] = lv->world.cam_y;
+            gd_set_position_2d(lv->dark_sprite, gd_v2(lv->world.cam_x, lv->world.cam_y));
             lv->dark_sprite->modulate = 0xFFFFFFB8u;
         }
     }
@@ -492,8 +490,7 @@ static void spelunky_level_update(Node *self, SpelunkyLevel *lv, float dt)
 
     if (lv->camera != NULL) {
         float sy = (lv->world.shake_ticks > 0) ? (lv->world.shake_toggle ? 3.0f : -3.0f) : 0.0f;
-        lv->camera->local.m[9] = floorf(lv->world.cam_x + 0.5f);
-        lv->camera->local.m[10] = floorf(lv->world.cam_y + sy + 0.5f);
+        gd_set_position_2d(lv->camera, gd_v2(floorf(lv->world.cam_x + 0.5f), floorf(lv->world.cam_y + sy + 0.5f)));
     }
 
     sp_pool_begin_frame(&lv->world);

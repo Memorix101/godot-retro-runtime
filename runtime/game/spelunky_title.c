@@ -270,8 +270,7 @@ static void spelunky_title_ready(Node *self, SpelunkyTitle *t)
     }
 
     if (t->camera != NULL) {
-        t->camera->local.m[9] = t->world.cam_x;
-        t->camera->local.m[10] = t->world.cam_y;
+        gd_set_position_2d(t->camera, gd_v2(t->world.cam_x, t->world.cam_y));
     }
     rr_camera2d_reset_smoothing(self->scene);
 }
@@ -390,8 +389,7 @@ static void spelunky_title_update(Node *self, SpelunkyTitle *t, float dt)
     }
 
     if (t->camera != NULL) {
-        t->camera->local.m[9] = t->world.cam_x;
-        t->camera->local.m[10] = 0.0f;
+        gd_set_position_2d(t->camera, gd_v2(t->world.cam_x, 0.0f));
     }
 
     sp_pool_begin_frame(&t->world);

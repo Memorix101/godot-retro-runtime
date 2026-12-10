@@ -18,12 +18,8 @@
  * the car goes. */
 #include <math.h>
 #include <stdio.h>
-#include <string.h>
 
-#include "../core/rr_scene.h"
-
-#define PI_F  3.14159265f
-#define TAU_F 6.28318531f
+#include "../core/gd_api.h"
 
 typedef struct {
     Node *sphere, *ground, *container;                  /* exported */
@@ -31,215 +27,15 @@ typedef struct {
     Node *wheel_br, *trail_left, *trail_right;           /* exported, optional */
     Node *screech_sound, *engine_sound, *impact_sound;   /* exported, optional */
 
-    int   act_gas, act_brake, act_left, act_right;
-    float input_x, input_z; /* steering and gas as the kit's `input.x` and `input.z` */
-    float acceleration, angular_speed, linear_speed;
-    bool  colliding;
-    float linear_velocity[3], prev_position[3]; /* of the model, in the car's space */
-    float calculated_lean;
-    float body_rot_x, body_rot_z;      /* the body's rotation, Euler angles as in Godot */
-    float wheel_spin, front_steer;     /* the wheels' rotation around X, the front's around Y */
+    int    act_gas, act_brake, act_left, act_right;
+    float  input_x, input_z; /* steering and gas as the kit's `input.x` and `input.z` */
+    float  acceleration, angular_speed, linear_speed;
+    bool   colliding;
+    GdVec3 linear_velocity, prev_position; /* of the model, in the car's space */
+    float  calculated_lean;
+    float  body_rot_x, body_rot_z;  /* the body's rotation, Euler angles as in Godot */
+    float  wheel_spin, front_steer; /* the wheels' rotation around X, the front's around Y */
 } StarterVehicle;
-
-/* --- small maths, as Godot has it -------------------------------------------------------- */
-
-static float lerpf(float from, float to, float weight)
-{
-    return from + (to - from) * weight;
-}
-
-static float lerp_angle(float from, float to, float weight)
-{
-    const float diff = fmodf(to - from, TAU_F);
-    return from + (fmodf(2.0f * diff, TAU_F) - diff) * weight;
-}
-
-static float clampf(float v, float lo, float hi)
-{
-    return v < lo ? lo : (v > hi ? hi : v);
-}
-
-static float remapf(float v, float in_lo, float in_hi, float out_lo, float out_hi)
-{
-    return out_lo + (v - in_lo) * (out_hi - out_lo) / (in_hi - in_lo);
-}
-
-static float signf(float v)
-{
-    return v > 0.0f ? 1.0f : (v < 0.0f ? -1.0f : 0.0f);
-}
-
-static float dot3(const float *a, const float *b)
-{
-    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-}
-
-static void cross3(const float *a, const float *b, float *out)
-{
-    const float x = a[1] * b[2] - a[2] * b[1], y = a[2] * b[0] - a[0] * b[2], z = a[0] * b[1] - a[1] * b[0];
-    out[0] = x;
-    out[1] = y;
-    out[2] = z;
-}
-
-static void normalize3(float *v)
-{
-    const float length = sqrtf(dot3(v, v));
-    if (length > 0.0f) {
-        v[0] /= length;
-        v[1] /= length;
-        v[2] /= length;
-    }
-}
-
-/* A direction of a node's parent space into the world: by the parent's basis. */
-static void basis_apply(const float *m, const float *v, float *out)
-{
-    int k;
-    for (k = 0; k < 3; k++) {
-        out[k] = m[k] * v[0] + m[3 + k] * v[1] + m[6 + k] * v[2];
-    }
-}
-
-/* The other way: a world direction into a space whose basis is `m` (square axes). */
-static void basis_unapply(const float *m, const float *v, float *out)
-{
-    const float x = dot3(&m[0], v) / dot3(&m[0], &m[0]), y = dot3(&m[3], v) / dot3(&m[3], &m[3]),
-                z = dot3(&m[6], v) / dot3(&m[6], &m[6]);
-    out[0] = x;
-    out[1] = y;
-    out[2] = z;
-}
-
-/* Basis.orthonormalized(): Gram-Schmidt in the order X, Y, Z. */
-static void orthonormalize(float *m)
-{
-    float *x = &m[0], *y = &m[3], *z = &m[6];
-    float  d;
-    int    k;
-
-    normalize3(x);
-    d = dot3(x, y);
-    for (k = 0; k < 3; k++) {
-        y[k] -= x[k] * d;
-    }
-    normalize3(y);
-    d = dot3(x, z);
-    for (k = 0; k < 3; k++) {
-        z[k] -= x[k] * d;
-    }
-    d = dot3(y, z);
-    for (k = 0; k < 3; k++) {
-        z[k] -= y[k] * d;
-    }
-    normalize3(z);
-}
-
-/* The rotation of a basis with square axes of unit length as a quaternion (x, y, z, w),
- * and back. */
-static void quat_from_basis(const float *m, float *q)
-{
-    const float m00 = m[0], m10 = m[1], m20 = m[2], m01 = m[3], m11 = m[4], m21 = m[5];
-    const float m02 = m[6], m12 = m[7], m22 = m[8], trace = m00 + m11 + m22;
-    float       s;
-
-    if (trace > 0.0f) {
-        s    = sqrtf(trace + 1.0f) * 2.0f;
-        q[3] = 0.25f * s;
-        q[0] = (m21 - m12) / s;
-        q[1] = (m02 - m20) / s;
-        q[2] = (m10 - m01) / s;
-    } else if (m00 > m11 && m00 > m22) {
-        s    = sqrtf(1.0f + m00 - m11 - m22) * 2.0f;
-        q[3] = (m21 - m12) / s;
-        q[0] = 0.25f * s;
-        q[1] = (m01 + m10) / s;
-        q[2] = (m02 + m20) / s;
-    } else if (m11 > m22) {
-        s    = sqrtf(1.0f + m11 - m00 - m22) * 2.0f;
-        q[3] = (m02 - m20) / s;
-        q[0] = (m01 + m10) / s;
-        q[1] = 0.25f * s;
-        q[2] = (m12 + m21) / s;
-    } else {
-        s    = sqrtf(1.0f + m22 - m00 - m11) * 2.0f;
-        q[3] = (m10 - m01) / s;
-        q[0] = (m02 + m20) / s;
-        q[1] = (m12 + m21) / s;
-        q[2] = 0.25f * s;
-    }
-}
-
-static void basis_from_quat(const float *q, float *m)
-{
-    const float x = q[0], y = q[1], z = q[2], w = q[3];
-    m[0] = 1.0f - 2.0f * (y * y + z * z);
-    m[1] = 2.0f * (x * y + z * w);
-    m[2] = 2.0f * (x * z - y * w);
-    m[3] = 2.0f * (x * y - z * w);
-    m[4] = 1.0f - 2.0f * (x * x + z * z);
-    m[5] = 2.0f * (y * z + x * w);
-    m[6] = 2.0f * (x * z + y * w);
-    m[7] = 2.0f * (y * z - x * w);
-    m[8] = 1.0f - 2.0f * (x * x + y * y);
-}
-
-/* Quaternion.slerp, the short way round. */
-static void slerp(const float *a, const float *b_in, float t, float *out)
-{
-    float b[4], cosine = a[0] * b_in[0] + a[1] * b_in[1] + a[2] * b_in[2] + a[3] * b_in[3], wa, wb, length;
-    int   k;
-
-    for (k = 0; k < 4; k++) {
-        b[k] = cosine < 0.0f ? -b_in[k] : b_in[k];
-    }
-    cosine = fabsf(cosine);
-    if (1.0f - cosine > 0.0001f) {
-        const float omega = acosf(cosine), sine = sinf(omega);
-        wa = sinf((1.0f - t) * omega) / sine;
-        wb = sinf(t * omega) / sine;
-    } else {
-        wa = 1.0f - t;
-        wb = t;
-    }
-    for (k = 0; k < 4; k++) {
-        out[k] = a[k] * wa + b[k] * wb;
-    }
-    length = sqrtf(out[0] * out[0] + out[1] * out[1] + out[2] * out[2] + out[3] * out[3]);
-    for (k = 0; k < 4; k++) {
-        out[k] /= length;
-    }
-}
-
-/* Node3D.rotate_y: turns a basis around its parent's Y axis. */
-static void rotate_y(float *m, float angle)
-{
-    const float c = cosf(angle), s = sinf(angle);
-    int         i;
-
-    for (i = 0; i < 3; i++) {
-        float *axis = &m[i * 3];
-        const float x = axis[0], z = axis[2];
-        axis[0] = c * x + s * z;
-        axis[2] = -s * x + c * z;
-    }
-}
-
-/* A basis from Godot's Euler angles (order YXZ), for the parts of the model. */
-static void basis_from_euler(float *m, float rx, float ry, float rz)
-{
-    const float cx = cosf(rx), sx = sinf(rx), cy = cosf(ry), sy = sinf(ry), cz = cosf(rz), sz = sinf(rz);
-    /* Y * X * Z, the columns of the product. */
-    m[0] = cy * cz + sy * sx * sz;
-    m[1] = cx * sz;
-    m[2] = -sy * cz + cy * sx * sz;
-    m[3] = -cy * sz + sy * sx * cz;
-    m[4] = cx * cz;
-    m[5] = sy * sz + cy * sx * cz;
-    m[6] = sy * cx;
-    m[7] = -sx;
-    m[8] = cy * cx;
-}
 
 /* --- StarterVehicle --------------------------------------------------------------------- */
 
@@ -250,7 +46,7 @@ static void starter_vehicle_ready(Node *self, StarterVehicle *v)
     v->act_left  = rr_action(self->scene, "steer_left");
     v->act_right = rr_action(self->scene, "steer_right");
     if (v->container != NULL) {
-        memcpy(v->prev_position, &v->container->local.m[9], sizeof(v->prev_position));
+        v->prev_position = gd_get_position(v->container);
     }
 }
 
@@ -258,81 +54,59 @@ static void starter_vehicle_ready(Node *self, StarterVehicle *v)
  * and the sphere is spun around the car's X axis as fast as the car is to go. */
 static void handle_input(Node *self, StarterVehicle *v, float dt)
 {
-    float spin[3], axis[3];
-    int   k;
+    GdVec3 spin, axis;
 
     if (rr_raycast_is_colliding(v->ground)) {
         v->input_x = rr_action_strength(v->act_right) - rr_action_strength(v->act_left);
         v->input_z = rr_action_strength(v->act_gas) - rr_action_strength(v->act_brake);
     }
     /* The container's X axis in the world: the car's basis, then its own. */
-    basis_apply(self->world.m, &v->container->local.m[0], axis);
-    rr_rigid_body_get_angular_velocity(v->sphere, spin);
-    for (k = 0; k < 3; k++) {
-        spin[k] += axis[k] * (v->linear_speed * 100.0f) * dt;
-    }
-    rr_rigid_body_set_angular_velocity(v->sphere, spin);
+    axis = gd_basis_xform(gd_get_global_basis(self), gd_get_basis(v->container).x);
+    spin = gd_get_angular_velocity(v->sphere);
+    spin = gd_v3_add(spin, gd_v3_scale(gd_v3_scale(axis, v->linear_speed * 100.0f), dt));
+    gd_set_angular_velocity(v->sphere, spin);
 }
 
 /* The kit's align_with_y, then interpolate_with(.., 0.2): the model is laid a fifth of the
  * way onto the ground every frame. Done in the car's own space. */
-static void lay_on_ground(Node *self, StarterVehicle *v, const float *world_normal)
+static void lay_on_ground(Node *self, StarterVehicle *v, GdVec3 world_normal)
 {
-    float *m = v->container->local.m;
-    float  n[3], to[9], q_from[4], q_to[4], q[4];
-    int    k;
+    const GdBasis from = gd_get_basis(v->container);
+    const GdVec3  n = gd_v3_normalized(gd_basis_xform(gd_basis_inverse(gd_get_global_basis(self)), world_normal));
+    GdBasis       to = from;
 
-    basis_unapply(self->world.m, world_normal, n);
-    normalize3(n);
-    memcpy(to, m, sizeof(to));
     /* basis.y = n; basis.x = -basis.z.cross(n); orthonormalized */
-    for (k = 0; k < 3; k++) {
-        to[3 + k] = n[k];
-    }
-    cross3(&to[6], n, &to[0]);
-    for (k = 0; k < 3; k++) {
-        to[k] = -to[k];
-    }
-    orthonormalize(to);
-    quat_from_basis(m, q_from);
-    quat_from_basis(to, q_to);
-    slerp(q_from, q_to, 0.2f, q);
-    basis_from_quat(q, m);
-    orthonormalize(m);
+    to.y = n;
+    to.x = gd_v3_neg(gd_v3_cross(to.z, n));
+    to   = gd_basis_orthonormalized(to);
+    gd_set_basis(v->container, gd_basis_orthonormalized(gd_basis_slerp(from, to, 0.2f)));
 }
 
 static void effect_engine(StarterVehicle *v, float dt)
 {
-    const float speed = clampf(fabsf(v->linear_speed), 0.0f, 1.0f);
-    const float throttle = clampf(fabsf(v->input_z), 0.0f, 1.0f);
+    const float speed = gd_clampf(fabsf(v->linear_speed), 0.0f, 1.0f);
+    const float throttle = gd_clampf(fabsf(v->input_z), 0.0f, 1.0f);
     float       volume, pitch;
 
     if (v->engine_sound == NULL) {
         return;
     }
-    volume = remapf(speed + throttle * 0.5f, 0.0f, 1.5f, -15.0f, -5.0f);
-    rr_audio_set_volume_db(v->engine_sound, lerpf(rr_audio_get_volume_db(v->engine_sound), volume, dt * 5.0f));
-    pitch = remapf(speed, 0.0f, 1.0f, 0.5f, 3.0f) + (throttle > 0.1f ? 0.2f : 0.0f);
-    rr_audio_set_pitch_scale(v->engine_sound, lerpf(rr_audio_get_pitch_scale(v->engine_sound), pitch, dt * 2.0f));
+    volume = gd_remap(speed + throttle * 0.5f, 0.0f, 1.5f, -15.0f, -5.0f);
+    rr_audio_set_volume_db(v->engine_sound, gd_lerpf(rr_audio_get_volume_db(v->engine_sound), volume, dt * 5.0f));
+    pitch = gd_remap(speed, 0.0f, 1.0f, 0.5f, 3.0f) + (throttle > 0.1f ? 0.2f : 0.0f);
+    rr_audio_set_pitch_scale(v->engine_sound, gd_lerpf(rr_audio_get_pitch_scale(v->engine_sound), pitch, dt * 2.0f));
 }
 
 static void effect_body(StarterVehicle *v, float dt)
 {
-    float *m;
-    int    k;
-
-    v->calculated_lean = lerp_angle(v->calculated_lean, -v->input_x / 5.0f * v->linear_speed, dt * 5.0f);
+    v->calculated_lean = gd_lerp_angle(v->calculated_lean, -v->input_x / 5.0f * v->linear_speed, dt * 5.0f);
     if (v->vehicle_body == NULL) {
         return;
     }
-    v->body_rot_x = lerp_angle(v->body_rot_x, -(v->linear_speed - v->acceleration) / 6.0f, dt * 10.0f);
+    v->body_rot_x = gd_lerp_angle(v->body_rot_x, -(v->linear_speed - v->acceleration) / 6.0f, dt * 10.0f);
     v->body_rot_z = v->calculated_lean;
-    m             = v->vehicle_body->local.m;
-    basis_from_euler(m, v->body_rot_x, 0.0f, v->body_rot_z);
-    for (k = 0; k < 3; k++) {
-        const float rest = k == 1 ? 0.2f : 0.0f;
-        m[9 + k] = lerpf(m[9 + k], rest, dt * 5.0f);
-    }
+    gd_set_basis(v->vehicle_body, gd_basis_from_euler(gd_v3(v->body_rot_x, 0.0f, v->body_rot_z)));
+    gd_set_position(v->vehicle_body, gd_v3_lerp(gd_get_position(v->vehicle_body), gd_v3(0.0f, 0.2f, 0.0f), dt * 5.0f));
 }
 
 static void effect_wheels(StarterVehicle *v, float dt)
@@ -341,11 +115,11 @@ static void effect_wheels(StarterVehicle *v, float dt)
     int         i;
 
     /* Turned by the acceleration every frame, and the front ones steered. */
-    v->wheel_spin  = fmodf(v->wheel_spin + v->acceleration, TAU_F);
-    v->front_steer = lerp_angle(v->front_steer, -v->input_x / 1.5f, dt * 10.0f);
+    v->wheel_spin  = fmodf(v->wheel_spin + v->acceleration, GD_TAU);
+    v->front_steer = gd_lerp_angle(v->front_steer, -v->input_x / 1.5f, dt * 10.0f);
     for (i = 0; i < 4; i++) {
         if (wheels[i] != NULL) {
-            basis_from_euler(wheels[i]->local.m, v->wheel_spin, i < 2 ? v->front_steer : 0.0f, 0.0f);
+            gd_set_basis(wheels[i], gd_basis_from_euler(gd_v3(v->wheel_spin, i < 2 ? v->front_steer : 0.0f, 0.0f)));
         }
     }
 }
@@ -366,49 +140,45 @@ static void effect_trails(StarterVehicle *v, float dt)
         return;
     }
     if (emit) {
-        volume = remapf(clampf(drift, 0.25f, 2.0f), 0.25f, 2.0f, -10.0f, 0.0f);
+        volume = gd_remap(gd_clampf(drift, 0.25f, 2.0f), 0.25f, 2.0f, -10.0f, 0.0f);
     }
-    rr_audio_set_pitch_scale(v->screech_sound, lerpf(rr_audio_get_pitch_scale(v->screech_sound),
-                                                     clampf(fabsf(v->linear_speed), 1.0f, 3.0f), 0.1f));
-    rr_audio_set_volume_db(v->screech_sound, lerpf(rr_audio_get_volume_db(v->screech_sound), volume, 10.0f * dt));
+    rr_audio_set_pitch_scale(v->screech_sound, gd_lerpf(rr_audio_get_pitch_scale(v->screech_sound),
+                                                        gd_clampf(fabsf(v->linear_speed), 1.0f, 3.0f), 0.1f));
+    rr_audio_set_volume_db(v->screech_sound, gd_lerpf(rr_audio_get_volume_db(v->screech_sound), volume, 10.0f * dt));
 }
 
 static void starter_vehicle_update(Node *self, StarterVehicle *v, float dt)
 {
-    float direction, grip, target, target_speed, spin[3];
-    float *pos;
-    int    k;
+    float  direction, grip, target, target_speed;
+    GdVec3 sphere_position, position;
 
     if (v->sphere == NULL || v->ground == NULL || v->container == NULL || dt <= 0.0f) {
         return;
     }
     handle_input(self, v, dt);
 
-    direction = signf(v->linear_speed);
+    direction = gd_signf(v->linear_speed);
     if (direction == 0.0f) {
-        direction = fabsf(v->input_z) > 0.1f ? signf(v->input_z) : 1.0f;
+        direction = fabsf(v->input_z) > 0.1f ? gd_signf(v->input_z) : 1.0f;
     }
-    grip             = clampf(fabsf(v->linear_speed), 0.2f, 1.0f);
+    grip             = gd_clampf(fabsf(v->linear_speed), 0.2f, 1.0f);
     target           = -v->input_x * grip * 4.0f * direction;
-    v->angular_speed = lerpf(v->angular_speed, target, dt * 4.0f);
-    rotate_y(v->container->local.m, v->angular_speed * dt);
+    v->angular_speed = gd_lerpf(v->angular_speed, target, dt * 4.0f);
+    gd_rotate_y(v->container, v->angular_speed * dt);
 
     /* On the ground: land with a bounce of the body, and lie down the way the ground does,
      * unless it is steeper than 60 degrees against the car. */
     if (rr_raycast_is_colliding(v->ground)) {
-        float normal[3], up[3];
+        GdVec3 normal, up;
         if (!v->colliding) {
             if (v->vehicle_body != NULL) {
-                v->vehicle_body->local.m[9]  = 0.0f;
-                v->vehicle_body->local.m[10] = 0.1f;
-                v->vehicle_body->local.m[11] = 0.0f;
+                gd_set_position(v->vehicle_body, gd_v3(0.0f, 0.1f, 0.0f));
             }
             v->input_z = 0.0f;
         }
-        rr_raycast_get_collision_normal(v->ground, normal);
-        basis_apply(self->world.m, &v->container->local.m[3], up);
-        normalize3(up);
-        if (dot3(normal, up) > 0.5f) {
+        normal = gd_get_collision_normal(v->ground);
+        up     = gd_v3_normalized(gd_basis_xform(gd_get_global_basis(self), gd_get_basis(v->container).y));
+        if (gd_v3_dot(normal, up) > 0.5f) {
             lay_on_ground(self, v, normal);
         }
     }
@@ -416,24 +186,23 @@ static void starter_vehicle_update(Node *self, StarterVehicle *v, float dt)
 
     target_speed = v->input_z;
     if (target_speed < 0.0f && v->linear_speed > 0.01f) {
-        v->linear_speed = lerpf(v->linear_speed, 0.0f, dt * 8.0f); /* braking */
+        v->linear_speed = gd_lerpf(v->linear_speed, 0.0f, dt * 8.0f); /* braking */
     } else if (target_speed < 0.0f) {
-        v->linear_speed = lerpf(v->linear_speed, target_speed / 2.0f, dt * 2.0f); /* reverse */
+        v->linear_speed = gd_lerpf(v->linear_speed, target_speed / 2.0f, dt * 2.0f); /* reverse */
     } else {
-        v->linear_speed = lerpf(v->linear_speed, target_speed, dt * 6.0f);
+        v->linear_speed = gd_lerpf(v->linear_speed, target_speed, dt * 6.0f);
     }
-    rr_rigid_body_get_angular_velocity(v->sphere, spin);
-    v->acceleration = lerpf(v->acceleration,
-                            v->linear_speed + fabsf(sqrtf(dot3(spin, spin)) * v->linear_speed) / 100.0f, dt);
+    v->acceleration = gd_lerpf(
+        v->acceleration,
+        v->linear_speed + fabsf(gd_v3_length(gd_get_angular_velocity(v->sphere)) * v->linear_speed) / 100.0f, dt);
 
     /* The model and the ray follow the sphere. */
-    pos = &v->container->local.m[9];
-    for (k = 0; k < 3; k++) {
-        pos[k]                     = v->sphere->local.m[9 + k] - (k == 1 ? 0.65f : 0.0f);
-        v->ground->local.m[9 + k] = v->sphere->local.m[9 + k];
-        v->linear_velocity[k]      = (pos[k] - v->prev_position[k]) / dt;
-        v->prev_position[k]        = pos[k];
-    }
+    sphere_position = gd_get_position(v->sphere);
+    position        = gd_v3_sub(sphere_position, gd_v3(0.0f, 0.65f, 0.0f));
+    gd_set_position(v->container, position);
+    gd_set_position(v->ground, sphere_position);
+    v->linear_velocity = gd_v3_divf(gd_v3_sub(position, v->prev_position), dt);
+    v->prev_position   = position;
 
     effect_engine(v, dt);
     effect_body(v, dt);
@@ -452,13 +221,8 @@ static void starter_vehicle_on_sphere(Node *self, StarterVehicle *v, Node *body)
     if (v->vehicle_body == NULL || v->impact_sound == NULL || rr_audio_is_playing(v->impact_sound)) {
         return;
     }
-    {
-        float nose[3];
-        memcpy(nose, &v->vehicle_body->world.m[6], sizeof(nose));
-        normalize3(nose);
-        speed = fabsf(dot3(v->linear_velocity, nose));
-    }
-    rr_audio_set_volume_db(v->impact_sound, clampf(remapf(speed, 0.0f, 6.0f, -20.0f, 0.0f), -20.0f, 0.0f));
+    speed = fabsf(gd_v3_dot(v->linear_velocity, gd_v3_normalized(gd_get_global_basis(v->vehicle_body).z)));
+    rr_audio_set_volume_db(v->impact_sound, gd_clampf(gd_remap(speed, 0.0f, 6.0f, -20.0f, 0.0f), -20.0f, 0.0f));
     rr_audio_play(v->impact_sound);
 }
 
@@ -499,7 +263,7 @@ static void starter_view_update(Node *self, StarterView *w, float dt)
 {
     const StarterVehicle *car;
     float                 speed;
-    int                   k;
+    GdVec3                position;
 
     if (rr_action_pressed(w->act_leave) && w->menu_scene != NULL && w->menu_scene[0] != '\0') {
         rr_change_scene(w->menu_scene);
@@ -510,12 +274,12 @@ static void starter_view_update(Node *self, StarterView *w, float dt)
         return;
     }
     /* Eases towards the model; the rig stands in the scene's root, as in the kit. */
-    for (k = 0; k < 3; k++) {
-        self->local.m[9 + k] = lerpf(self->local.m[9 + k], car->container->world.m[9 + k], dt * 4.0f);
-    }
+    gd_set_position(self, gd_v3_lerp(gd_get_position(self), gd_get_global_position(car->container), dt * 4.0f));
     if (w->camera != NULL) {
-        speed                 = clampf(fabsf(car->linear_speed), 0.0f, 1.0f);
-        w->camera->local.m[11] = lerpf(w->camera->local.m[11], remapf(speed, 0.0f, 1.0f, 10.0f, 20.0f), dt * 0.5f);
+        speed      = gd_clampf(fabsf(car->linear_speed), 0.0f, 1.0f);
+        position   = gd_get_position(w->camera);
+        position.z = gd_lerpf(position.z, gd_remap(speed, 0.0f, 1.0f, 10.0f, 20.0f), dt * 0.5f);
+        gd_set_position(w->camera, position);
     }
 }
 

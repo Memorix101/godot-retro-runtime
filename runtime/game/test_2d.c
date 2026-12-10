@@ -2,8 +2,8 @@
  * Placeholder scripts: components/ship_2d.gd, bullet_2d.gd and spinner_2d.gd. */
 #include <math.h>
 
+#include "../core/gd_api.h"
 #include "../core/rr_platform.h"
-#include "../core/rr_scene.h"
 
 /* --- Ship2D: moves left and right, and fires bullets at the targets ------------------ */
 
@@ -28,22 +28,17 @@ static void ship_2d_ready(Node *self, Ship2D *ship)
 
 static void ship_2d_update(Node *self, Ship2D *ship, float dt)
 {
-    const float steer = rr_action_strength(ship->act_right) - rr_action_strength(ship->act_left);
-    float       x = self->local.m[9] + steer * ship->speed * dt;
+    const float steer = gd_input_get_axis(ship->act_left, ship->act_right);
+    GdVec2      position = gd_get_position_2d(self);
 
-    if (x < SCREEN_MARGIN) {
-        x = SCREEN_MARGIN;
-    } else if (x > (float)RR_SCREEN_WIDTH - SCREEN_MARGIN) {
-        x = (float)RR_SCREEN_WIDTH - SCREEN_MARGIN;
-    }
-    self->local.m[9] = x;
+    position.x = gd_clampf(position.x + steer * ship->speed * dt, SCREEN_MARGIN, (float)RR_SCREEN_WIDTH - SCREEN_MARGIN);
+    gd_set_position_2d(self, position);
 
     if (rr_action_pressed(ship->act_fire)) {
         /* NULL if all bullets are in the air. */
         Node *bullet = rr_instantiate(ship->bullet_scene);
         if (bullet != NULL) {
-            bullet->local.m[9]  = x;
-            bullet->local.m[10] = self->local.m[10] - 30.0f;
+            gd_set_position_2d(bullet, gd_v2(position.x, position.y - 30.0f));
         }
     }
 
@@ -71,8 +66,8 @@ typedef struct {
 
 static void bullet_2d_update(Node *self, Bullet2D *bullet, float dt)
 {
-    self->local.m[10] -= bullet->speed * dt;
-    if (self->local.m[10] < -20.0f) {
+    gd_translate_2d(self, gd_v2(0.0f, -bullet->speed * dt));
+    if (gd_get_position_2d(self).y < -20.0f) {
         rr_queue_free(self);
     }
 }
@@ -96,21 +91,11 @@ COMPONENT_END()
 
 typedef struct {
     float degrees_per_second; /* exported */
-    float angle;
 } Spinner2D;
 
 static void spinner_2d_update(Node *self, Spinner2D *spinner, float dt)
 {
-    float s, c;
-
-    spinner->angle += spinner->degrees_per_second * dt * (3.14159265f / 180.0f);
-    s = sinf(spinner->angle);
-    c = cosf(spinner->angle);
-    /* 2D rotation in the XY plane: basis X = (c, s), basis Y = (-s, c). */
-    self->local.m[0] = c;
-    self->local.m[1] = s;
-    self->local.m[3] = -s;
-    self->local.m[4] = c;
+    gd_rotate_2d(self, gd_deg_to_rad(spinner->degrees_per_second) * dt);
 }
 
 COMPONENT_BEGIN(Spinner2D, "Spinner2D")

@@ -31,48 +31,21 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "../core/rr_scene.h"
-
-#define DEG2RAD 0.017453292f
+#include "../core/gd_api.h"
 
 #define NEON_SETTINGS_NAME  "NEONLEAGUE"
 #define NEON_SETTINGS_MAGIC 0x4E454F31u /* "NEO1" */
-
-static float clampf_(float v, float lo, float hi)
-{
-    return v < lo ? lo : (v > hi ? hi : v);
-}
 
 static float frand(float lo, float hi)
 {
     return lo + (hi - lo) * ((float)rand() / (float)RAND_MAX);
 }
 
-static float ping_pong(float t, float length)
-{
-    const float m = fmodf(t, length * 2.0f);
-    return m < length ? m : length * 2.0f - m;
-}
-
 static void show(Node *node, bool visible)
 {
     if (node != NULL) {
-        if (visible) {
-            node->flags |= RR_NODE_FLAG_VISIBLE;
-        } else {
-            node->flags &= (uint8_t)~RR_NODE_FLAG_VISIBLE;
-        }
+        gd_set_visible(node, visible);
     }
-}
-
-static bool visible_in_tree(const Node *node)
-{
-    for (; node != NULL; node = node->parent) {
-        if (!(node->flags & RR_NODE_FLAG_VISIBLE)) {
-            return false;
-        }
-    }
-    return true;
 }
 
 static void set_text(Node *label, const char *text)
@@ -89,19 +62,12 @@ static void play(Node *player)
     }
 }
 
-static void place(Node *node, const float *at)
-{
-    node->local.m[9]  = at[0];
-    node->local.m[10] = at[1];
-    node->local.m[11] = at[2];
-}
-
 /* A yaw basis that turns -Z to the direction (dx, dz), with a uniform scale. */
 static void set_facing(Node *node, float dx, float dz, float scale)
 {
-    float *m = node->local.m;
-    float  len = sqrtf(dx * dx + dz * dz);
-    float  s, c;
+    const float len = sqrtf(dx * dx + dz * dz);
+    GdBasis     basis;
+    float       s, c;
 
     if (len < 1e-5f) {
         return;
@@ -109,16 +75,16 @@ static void set_facing(Node *node, float dx, float dz, float scale)
     /* Ry(t) * (0, 0, -1) = (-sin t, 0, -cos t) */
     s = -dx / len;
     c = -dz / len;
-    m[0] = c * scale;  m[1] = 0.0f;   m[2] = -s * scale;
-    m[3] = 0.0f;       m[4] = scale;  m[5] = 0.0f;
-    m[6] = s * scale;  m[7] = 0.0f;   m[8] = c * scale;
+    basis.x = gd_v3(c * scale, 0.0f, -s * scale);
+    basis.y = gd_v3(0.0f, scale, 0.0f);
+    basis.z = gd_v3(s * scale, 0.0f, c * scale);
+    gd_set_basis(node, basis);
 }
 
+/* A basis of that scale alone: any rotation goes. */
 static void set_scale(Node *node, float scale)
 {
-    float *m = node->local.m;
-    memset(m, 0, 9 * sizeof(float));
-    m[0] = m[4] = m[8] = scale;
+    gd_set_basis(node, gd_basis_from_scale(gd_v3(scale, scale, scale)));
 }
 
 /* The node of an area's owner: the area itself or the body it belongs to. */
@@ -251,7 +217,7 @@ static NeonGame *game_of(const Node *node)
     return g_game != NULL && g_game->player != NULL && g_game->player->scene == node->scene ? g_game : NULL;
 }
 
-static void game_burst(NeonGame *g, int kind, const float *at)
+static void game_burst(NeonGame *g, int kind, GdVec3 at)
 {
     Node *burst, *child = NULL;
 
@@ -260,7 +226,7 @@ static void game_burst(NeonGame *g, int kind, const float *at)
     }
     burst = g->bursts_of[kind][g->burst_next[kind]];
     g->burst_next[kind] = (g->burst_next[kind] + 1) % g->burst_count[kind];
-    place(burst, at);
+    gd_set_position(burst, at);
     if (burst->type == RR_NODE_PARTICLES) {
         rr_particles_restart(burst);
     }
@@ -416,10 +382,10 @@ static void game_update(Node *self, NeonGame *g, float dt)
         g->background_left = g->background_time;
     }
     /* The picture at the start blinks for two seconds. */
-    if (g->ready_picture != NULL && visible_in_tree(g->ready_picture)) {
-        const float c[4] = { 1.0f, 1.0f, 1.0f, ping_pong(g->ready_time * 30.0f, 1.0f) };
+    if (g->ready_picture != NULL && gd_is_visible_in_tree(g->ready_picture)) {
+        const GdColor c = gd_color(1.0f, 1.0f, 1.0f, gd_pingpong(g->ready_time * 30.0f, 1.0f));
         g->ready_time += dt;
-        rr_canvas_item_set_modulate(g->ready_picture, c);
+        gd_set_modulate(g->ready_picture, c);
         if (g->ready_time >= 2.0f) {
             show(g->ready_picture, false);
         }
@@ -582,8 +548,8 @@ typedef struct {
 
     float shake_left;
     float side; /* the shake's offset this frame */
-    float yaw;
-    RRMat34 start;
+    float yaw; /* degrees */
+    GdBasis start;
 } NeonCamera;
 
 static void camera_ready(Node *self, NeonCamera *c)
@@ -591,26 +557,16 @@ static void camera_ready(Node *self, NeonCamera *c)
     c->shake_left = 0.0f;
     c->side = 0.0f;
     c->yaw = 0.0f;
-    c->start = self->local;
+    c->start = gd_get_basis(self);
 }
 
 static void camera_update(Node *self, NeonCamera *c, float dt)
 {
-    float *m = self->local.m;
-
     if (c->target == NULL) {
         /* Unity's Rotater: turns about the world's up axis at its place. */
-        const float a = c->yaw * DEG2RAD, s = sinf(a), co = cosf(a);
-        const float *b = c->start.m;
-        int          k;
+        const float a = gd_deg_to_rad(c->yaw);
         c->yaw += c->spin_speed * dt;
-        for (k = 0; k < 3; k++) {
-            /* Ry(a) * column k */
-            const float x = b[k * 3], y = b[k * 3 + 1], z = b[k * 3 + 2];
-            m[k * 3]     = co * x + s * z;
-            m[k * 3 + 1] = y;
-            m[k * 3 + 2] = -s * x + co * z;
-        }
+        gd_set_basis(self, gd_basis_rotated(c->start, GD_V3_UP, a));
         return;
     }
     if (c->shake_left > 0.0f) {
@@ -619,9 +575,12 @@ static void camera_update(Node *self, NeonCamera *c, float dt)
     } else {
         c->side = 0.0f;
     }
-    if (visible_in_tree(c->target)) {
-        m[9]  = c->target->local.m[9] + c->side;
-        m[11] = c->target->local.m[11] + c->back;
+    if (gd_is_visible_in_tree(c->target)) {
+        const GdVec3 target = gd_get_position(c->target);
+        GdVec3       at = gd_get_position(self);
+        at.x = target.x + c->side;
+        at.z = target.z + c->back;
+        gd_set_position(self, at);
     }
 }
 
@@ -660,11 +619,11 @@ typedef struct {
 
     int   act_left, act_right, act_up, act_down;
     int   aim_left, aim_right, aim_up, aim_down, act_bomb;
-    float fire_left;
-    float spawn[3];
-    float respawn_in;
-    bool  dead;
-    bool  appeared; /* the spawn effect of the start has been shown */
+    float  fire_left;
+    GdVec3 spawn;
+    float  respawn_in;
+    bool   dead;
+    bool   appeared; /* the spawn effect of the start has been shown */
 } NeonPlayer;
 
 static void player_ready(Node *self, NeonPlayer *p)
@@ -680,9 +639,7 @@ static void player_ready(Node *self, NeonPlayer *p)
     p->aim_down  = rr_action(s, "nl_aim_down");
     p->act_bomb  = rr_action(s, "nl_bomb");
     p->fire_left = 0.0f;
-    p->spawn[0] = self->local.m[9];
-    p->spawn[1] = self->local.m[10];
-    p->spawn[2] = self->local.m[11];
+    p->spawn = gd_get_position(self);
     p->respawn_in = 0.0f;
     p->dead = false;
     p->appeared = false;
@@ -691,7 +648,7 @@ static void player_ready(Node *self, NeonPlayer *p)
 static void player_appear(Node *self, NeonPlayer *p)
 {
     NeonGame *g = game_of(self);
-    place(self, p->spawn);
+    gd_set_position(self, p->spawn);
     show(self, true);
     p->dead = false;
     play(p->spawn_sound);
@@ -703,8 +660,8 @@ static void player_appear(Node *self, NeonPlayer *p)
 
 static void player_die(Node *self, NeonPlayer *p)
 {
-    NeonGame   *g = game_of(self);
-    const float at[3] = { self->local.m[9], self->local.m[10], self->local.m[11] };
+    NeonGame    *g = game_of(self);
+    const GdVec3 at = gd_get_position(self);
 
     if (p->dead || g == NULL || g->over) {
         return;
@@ -732,28 +689,26 @@ static void player_fire(Node *self, NeonPlayer *p, float dx, float dz)
 {
     Node       *laser = rr_instantiate(p->laser);
     const float len = sqrtf(dx * dx + dz * dz);
-    float       at[3], v[3];
+    GdVec3      at;
 
     if (laser == NULL || len < 1e-5f) {
         return;
     }
     dx /= len;
     dz /= len;
-    at[0] = self->local.m[9] + dx * p->muzzle;
-    at[1] = self->local.m[10];
-    at[2] = self->local.m[11] + dz * p->muzzle;
-    place(laser, at);
-    v[0] = dx * p->laser_speed;
-    v[1] = 0.0f;
-    v[2] = dz * p->laser_speed;
-    rr_rigid_body_set_linear_velocity(laser, v);
+    at = gd_get_position(self);
+    at.x += dx * p->muzzle;
+    at.z += dz * p->muzzle;
+    gd_set_position(laser, at);
+    gd_set_linear_velocity(laser, gd_v3(dx * p->laser_speed, 0.0f, dz * p->laser_speed));
     play(p->fire_sound);
 }
 
 static void player_update(Node *self, NeonPlayer *p, float dt)
 {
     NeonGame *g = game_of(self);
-    float     v[3] = { 0.0f, 0.0f, 0.0f }, ax, az;
+    GdVec3    v = GD_V3_ZERO, at;
+    float     ax, az;
 
     if (g == NULL || g->paused || g->over) {
         return;
@@ -773,14 +728,16 @@ static void player_update(Node *self, NeonPlayer *p, float dt)
         return;
     }
 
-    v[0] = (rr_action_strength(p->act_right) - rr_action_strength(p->act_left)) * p->speed;
-    v[2] = (rr_action_strength(p->act_down) - rr_action_strength(p->act_up)) * p->speed;
-    rr_body_move_and_slide(self, v, dt);
-    self->local.m[10] = p->spawn[1];
+    v.x = gd_input_get_axis(p->act_left, p->act_right) * p->speed;
+    v.z = gd_input_get_axis(p->act_up, p->act_down) * p->speed;
+    gd_move_and_slide(self, &v, dt);
+    at = gd_get_position(self);
+    at.y = p->spawn.y;
+    gd_set_position(self, at);
 
     /* The gun turns to the aim; it fires while the stick is pushed (Unity: past 0.06). */
-    ax = rr_action_strength(p->aim_right) - rr_action_strength(p->aim_left);
-    az = rr_action_strength(p->aim_down) - rr_action_strength(p->aim_up);
+    ax = gd_input_get_axis(p->aim_left, p->aim_right);
+    az = gd_input_get_axis(p->aim_up, p->aim_down);
     p->fire_left -= dt;
     if (ax * ax + az * az > 0.06f * 0.06f) {
         if (p->gun != NULL) {
@@ -795,8 +752,7 @@ static void player_update(Node *self, NeonPlayer *p, float dt)
     if (rr_action_pressed(p->act_bomb) && g->bombs > 0) {
         Node *bomb = rr_instantiate(p->bomb);
         if (bomb != NULL) {
-            const float at[3] = { self->local.m[9], self->local.m[10], self->local.m[11] };
-            place(bomb, at);
+            gd_set_position(bomb, at);
             g->bombs--;
             game_show_numbers(g);
             play(p->bomb_sound);
@@ -838,15 +794,15 @@ typedef struct {
     float radius;       /* exported: how close other enemies may come */
     Node *look;         /* exported: the mesh, turned to where it goes */
 
-    float vel[3];
-    float yaw;
-    bool  dead;
+    GdVec3 vel;
+    float  yaw; /* degrees */
+    bool   dead;
 } NeonEnemy;
 
 static void enemy_ready(Node *self, NeonEnemy *e)
 {
     (void)self;
-    memset(e->vel, 0, sizeof(e->vel));
+    e->vel = GD_V3_ZERO;
     e->yaw = 0.0f;
     e->dead = false;
 }
@@ -854,8 +810,8 @@ static void enemy_ready(Node *self, NeonEnemy *e)
 /* Unity's Die (killed: points, a shake) and Suicide (the stage ended, the player was hit). */
 static void enemy_die(Node *self, NeonEnemy *e, bool killed)
 {
-    NeonGame   *g = game_of(self);
-    const float at[3] = { self->local.m[9], self->local.m[10], self->local.m[11] };
+    NeonGame    *g = game_of(self);
+    const GdVec3 at = gd_get_position(self);
 
     if (e->dead) {
         return;
@@ -879,7 +835,8 @@ static void enemy_update(Node *self, NeonEnemy *e, float dt)
 {
     NeonGame *g = game_of(self);
     Node     *other = NULL;
-    float     want[3] = { 0.0f, 0.0f, 0.0f }, dx, dz, len, step, target, d;
+    GdVec3    want = GD_V3_ZERO, at;
+    float     dx, dz, len, step, target, d;
 
     if (g == NULL || e->dead) {
         return;
@@ -891,50 +848,55 @@ static void enemy_update(Node *self, NeonEnemy *e, float dt)
     if (g->paused || dt <= 0.0f) {
         return;
     }
-    if (visible_in_tree(g->player)) {
-        dx = g->player->local.m[9] - self->local.m[9];
-        dz = g->player->local.m[11] - self->local.m[11];
+    at = gd_get_position(self);
+    if (gd_is_visible_in_tree(g->player)) {
+        const GdVec3 player = gd_get_position(g->player);
+        dx = player.x - at.x;
+        dz = player.z - at.z;
         len = sqrtf(dx * dx + dz * dz);
         if (len > 1e-4f) {
-            want[0] = dx / len * e->speed;
-            want[2] = dz / len * e->speed;
+            want.x = dx / len * e->speed;
+            want.z = dz / len * e->speed;
         }
     }
     /* Keep off the others, as Unity's agents avoided each other. */
     while ((other = rr_scene_find_tagged(self->scene, "enemy", other)) != NULL) {
-        float ox, oz, dist;
+        GdVec3 theirs;
+        float  ox, oz, dist;
         if (other == self || (other->flags & RR_NODE_FLAG_FREE)) {
             continue;
         }
-        ox = self->local.m[9] - other->local.m[9];
-        oz = self->local.m[11] - other->local.m[11];
+        theirs = gd_get_position(other);
+        ox = at.x - theirs.x;
+        oz = at.z - theirs.z;
         dist = sqrtf(ox * ox + oz * oz);
         if (dist < e->radius * 2.0f && dist > 1e-4f) {
             const float push = (e->radius * 2.0f - dist) / (e->radius * 2.0f) * e->speed * 1.5f;
-            want[0] += ox / dist * push;
-            want[2] += oz / dist * push;
+            want.x += ox / dist * push;
+            want.z += oz / dist * push;
         }
     }
     /* Towards the wanted velocity at the agent's acceleration. */
-    dx = want[0] - e->vel[0];
-    dz = want[2] - e->vel[2];
+    dx = want.x - e->vel.x;
+    dz = want.z - e->vel.z;
     len = sqrtf(dx * dx + dz * dz);
     step = e->acceleration * dt;
     if (len > step) {
         dx *= step / len;
         dz *= step / len;
     }
-    e->vel[0] += dx;
-    e->vel[2] += dz;
-    e->vel[1] = 0.0f;
-    rr_body_move_and_slide(self, e->vel, dt);
+    e->vel.x += dx;
+    e->vel.z += dz;
+    e->vel.y = 0.0f;
+    gd_move_and_slide(self, &e->vel, dt);
 
-    if (e->look != NULL && (e->vel[0] != 0.0f || e->vel[2] != 0.0f)) {
-        /* The look turns to where it goes at the agent's angular speed. */
-        target = atan2f(-e->vel[0], -e->vel[2]) / DEG2RAD;
+    if (e->look != NULL && (e->vel.x != 0.0f || e->vel.z != 0.0f)) {
+        /* The look turns to where it goes at the agent's angular speed. Its scale is the
+         * same on every axis: what set_facing() put on its Y. */
+        target = gd_rad_to_deg(atan2f(-e->vel.x, -e->vel.z));
         d = fmodf(target - e->yaw + 540.0f, 360.0f) - 180.0f;
-        e->yaw += clampf_(d, -e->turn_speed * dt, e->turn_speed * dt);
-        set_facing(e->look, -sinf(e->yaw * DEG2RAD), -cosf(e->yaw * DEG2RAD), e->look->local.m[4]);
+        e->yaw += gd_clampf(d, -e->turn_speed * dt, e->turn_speed * dt);
+        set_facing(e->look, -sinf(gd_deg_to_rad(e->yaw)), -cosf(gd_deg_to_rad(e->yaw)), gd_get_basis(e->look).y.y);
     }
 }
 
@@ -971,15 +933,15 @@ typedef struct {
     float trail_time;  /* exported: seconds of flight the trail shows */
     float trail_width; /* exported: metres at the laser; nothing at the end */
 
-    float age;
-    bool  done;    /* ended: no more hits; the trail shrinks away */
-    float fade;    /* seconds of trail left after the end */
-    bool  anchored;
-    float dir[2];                  /* the direction of the flight before this frame */
-    float points[TRAIL_POINTS][2]; /* X and Z of the start and the bounces, newest first */
-    int   point_count;
-    Node *pieces[TRAIL_PIECES];
-    int   piece_count;
+    float  age;
+    bool   done;    /* ended: no more hits; the trail shrinks away */
+    float  fade;    /* seconds of trail left after the end */
+    bool   anchored;
+    GdVec2 dir;                  /* the direction of the flight before this frame: X and Z */
+    GdVec2 points[TRAIL_POINTS]; /* X and Z of the start and the bounces, newest first */
+    int    point_count;
+    Node  *pieces[TRAIL_PIECES];
+    int    piece_count;
 } NeonLaser;
 
 static void laser_ready(Node *self, NeonLaser *l)
@@ -1002,24 +964,24 @@ static void laser_ready(Node *self, NeonLaser *l)
 }
 
 /* A new point of the way when the laser starts or bounces. */
-static void laser_track(Node *self, NeonLaser *l, const float *v)
+static void laser_track(Node *self, NeonLaser *l, GdVec3 v)
 {
-    const float len = sqrtf(v[0] * v[0] + v[2] * v[2]);
+    const GdVec2 flat = gd_v2(v.x, v.z);
+    const float  len = gd_v2_length(flat);
 
     if (len < 1e-3f) {
         return;
     }
-    if (!l->anchored || (v[0] * l->dir[0] + v[2] * l->dir[1]) / len < 0.999f) {
-        memmove(l->points[1], l->points[0], sizeof(l->points[0]) * (TRAIL_POINTS - 1));
-        l->points[0][0] = self->local.m[9];
-        l->points[0][1] = self->local.m[11];
+    if (!l->anchored || gd_v2_dot(flat, l->dir) / len < 0.999f) {
+        const GdVec3 at = gd_get_position(self);
+        memmove(&l->points[1], &l->points[0], sizeof(l->points[0]) * (TRAIL_POINTS - 1));
+        l->points[0] = gd_v2(at.x, at.z);
         if (l->point_count < TRAIL_POINTS) {
             l->point_count++;
         }
         l->anchored = true;
     }
-    l->dir[0] = v[0] / len;
-    l->dir[1] = v[2] / len;
+    l->dir = gd_v2_divf(flat, len);
 }
 
 /* Unity's TrailRenderer: the way the laser came in the last `trail_time` seconds, through
@@ -1029,37 +991,33 @@ static void laser_track(Node *self, NeonLaser *l, const float *v)
  * point of the way to the next, coloured by how far back it is. */
 static void laser_trail(Node *self, NeonLaser *l, float length)
 {
-    const float x = self->local.m[9], z = self->local.m[11];
-    float       from[2], step;
-    int         seg = 0, k;
+    const GdVec3 at = gd_get_position(self);
+    const GdVec2 here = gd_v2(at.x, at.z); /* X and Z, as the points of the way */
+    GdVec2       from = here;
+    float        step;
+    int          seg = 0, k;
 
     step = length / (float)(l->piece_count > 0 ? l->piece_count : 1);
-    from[0] = x;
-    from[1] = z;
     for (k = 0; k < l->piece_count; k++) {
-        Node *piece = l->pieces[k];
-        float to[2], want = step, dx, dz, d;
+        Node  *piece = l->pieces[k];
+        GdVec2 to = from, along;
+        float  want = step, d;
 
         /* The end of this piece: `step` further back along the way. */
-        to[0] = from[0];
-        to[1] = from[1];
         while (want > 0.0f && seg < l->point_count) {
-            const float *p = l->points[seg];
-            const float  rest = sqrtf((p[0] - to[0]) * (p[0] - to[0]) + (p[1] - to[1]) * (p[1] - to[1]));
+            const GdVec2 p = l->points[seg];
+            const float  rest = gd_v2_distance_to(to, p);
             if (rest > want) {
-                to[0] += (p[0] - to[0]) * want / rest;
-                to[1] += (p[1] - to[1]) * want / rest;
+                to = gd_v2_add(to, gd_v2_divf(gd_v2_scale(gd_v2_sub(p, to), want), rest));
                 want = 0.0f;
             } else {
-                to[0] = p[0];
-                to[1] = p[1];
+                to = p;
                 want -= rest;
                 seg++;
             }
         }
-        dx = from[0] - to[0];
-        dz = from[1] - to[1];
-        d = sqrtf(dx * dx + dz * dz);
+        along = gd_v2_sub(from, to);
+        d = gd_v2_length(along);
         if (d < 0.02f) {
             show(piece, false);
             continue;
@@ -1068,25 +1026,18 @@ static void laser_trail(Node *self, NeonLaser *l, float length)
             /* The piece's front: 0 at the laser, 1 at the end. Its mesh narrows on to
              * the width of the next piece, so the trail ends in a point. */
             const float t = (float)k / (float)l->piece_count;
-            const float color[4] = { 0.41f - 0.13f * t, 1.0f, 0.92f + 0.08f * t, 0.9f - 0.5f * t };
             const float width = l->trail_width * (1.0f - t);
-            float      *m = piece->local.m;
+            GdBasis     basis;
             show(piece, true);
             /* At `from`, -Z towards the laser (its +Z runs back along the way). */
-            set_facing(piece, dx, dz, 1.0f);
-            m[0] *= width;
-            m[1] *= width;
-            m[2] *= width;
-            m[6] *= d;
-            m[7] *= d;
-            m[8] *= d;
-            m[9]  = from[0] - x;
-            m[10] = 0.0f;
-            m[11] = from[1] - z;
-            rr_mesh_set_albedo_color(piece, color);
+            set_facing(piece, along.x, along.y, 1.0f);
+            basis = gd_get_basis(piece);
+            basis.x = gd_v3_scale(basis.x, width);
+            basis.z = gd_v3_scale(basis.z, d);
+            gd_set_transform(piece, gd_xform(basis, gd_v3(from.x - here.x, 0.0f, from.y - here.y)));
+            gd_set_albedo_color(piece, gd_color(0.41f - 0.13f * t, 1.0f, 0.92f + 0.08f * t, 0.9f - 0.5f * t));
         }
-        from[0] = to[0];
-        from[1] = to[1];
+        from = to;
     }
 }
 
@@ -1094,19 +1045,16 @@ static void laser_trail(Node *self, NeonLaser *l, float length)
  * freed. */
 static void laser_end(Node *self, NeonLaser *l, bool burst)
 {
-    const float still[3] = { 0.0f, 0.0f, 0.0f };
-
     if (l->done) {
         return;
     }
     l->done = true;
     l->fade = l->age < TRAIL_FADE ? l->age : TRAIL_FADE;
     show(l->ball, false);
-    rr_rigid_body_set_linear_velocity(self, still);
+    gd_set_linear_velocity(self, GD_V3_ZERO);
     if (burst) {
-        NeonGame   *g = game_of(self);
-        const float at[3] = { self->local.m[9], self->local.m[10], self->local.m[11] };
-        game_burst(g, BURST_BLAST, at);
+        NeonGame *g = game_of(self);
+        game_burst(g, BURST_BLAST, gd_get_position(self));
         if (g != NULL) {
             play(g->blast_sound);
         }
@@ -1116,16 +1064,16 @@ static void laser_end(Node *self, NeonLaser *l, bool burst)
 static void laser_update(Node *self, NeonLaser *l, float dt)
 {
     NeonGame *g = game_of(self);
-    float     v[3], len, seconds;
+    GdVec3    v;
+    float     len, seconds;
 
     if (l->done) {
-        const float still[3] = { 0.0f, 0.0f, 0.0f };
         l->fade -= dt;
         if (l->fade <= 0.0f) {
             rr_queue_free(self);
             return;
         }
-        rr_rigid_body_set_linear_velocity(self, still);
+        gd_set_linear_velocity(self, GD_V3_ZERO);
         laser_trail(self, l, l->speed * l->fade);
         return;
     }
@@ -1135,13 +1083,13 @@ static void laser_update(Node *self, NeonLaser *l, float dt)
         return;
     }
     /* Flat and at full speed: Unity froze its height, and its bounce kept the speed. */
-    rr_rigid_body_get_linear_velocity(self, v);
-    len = sqrtf(v[0] * v[0] + v[2] * v[2]);
+    v = gd_get_linear_velocity(self);
+    len = sqrtf(v.x * v.x + v.z * v.z);
     if (len > 1e-3f) {
-        v[0] *= l->speed / len;
-        v[2] *= l->speed / len;
-        v[1] = 0.0f;
-        rr_rigid_body_set_linear_velocity(self, v);
+        v.x *= l->speed / len;
+        v.z *= l->speed / len;
+        v.y = 0.0f;
+        gd_set_linear_velocity(self, v);
         laser_track(self, l, v);
     }
     seconds = l->age < l->trail_time ? l->age : l->trail_time;
@@ -1216,7 +1164,7 @@ static void bomb_update(Node *self, NeonBomb *b, float dt)
         rr_queue_free(self);
         return;
     }
-    set_scale(self, clampf_(b->t, 0.001f, 1.0f) * b->size);
+    set_scale(self, gd_clampf(b->t, 0.001f, 1.0f) * b->size);
 }
 
 static void bomb_on_area(Node *self, NeonBomb *b, Node *area)
@@ -1225,8 +1173,7 @@ static void bomb_on_area(Node *self, NeonBomb *b, Node *area)
     NeonEnemy *enemy = enemy_of(area, &enemy_node);
     (void)b;
     if (enemy != NULL && !enemy->dead) {
-        const float at[3] = { enemy_node->local.m[9], enemy_node->local.m[10], enemy_node->local.m[11] };
-        game_burst(game_of(self), BURST_BLAST, at);
+        game_burst(game_of(self), BURST_BLAST, gd_get_position(enemy_node));
         enemy_die(enemy_node, enemy, true);
     }
 }
@@ -1257,7 +1204,6 @@ static void spawner_ready(Node *self, NeonSpawner *s)
 static void spawner_update(Node *self, NeonSpawner *s, float dt)
 {
     NeonGame *g = game_of(self);
-    float     c[4] = { 1.0f, 1.0f, 1.0f, 0.0f };
 
     if (g == NULL || g->paused || g->over) {
         return;
@@ -1267,14 +1213,16 @@ static void spawner_update(Node *self, NeonSpawner *s, float dt)
     } else {
         s->time += dt;
     }
-    c[3] = clampf_(s->time / g->spawn_interval, 0.0f, 1.0f);
-    rr_mesh_set_albedo_color(s->preview, c);
+    if (s->preview != NULL) {
+        gd_set_albedo_color(s->preview, gd_color(1.0f, 1.0f, 1.0f, gd_clampf(s->time / g->spawn_interval, 0.0f, 1.0f)));
+    }
     if (s->time >= g->spawn_interval && !g->intermission) {
         Node *enemy = rr_instantiate(g->enemy);
         if (enemy != NULL) {
-            const float at[3] = { self->world.m[9], g->player != NULL ? g->player->local.m[10] : 0.0f,
-                                  self->world.m[11] };
-            place(enemy, at);
+            /* Where the spawner is in the world, at the player's height. */
+            GdVec3 at = gd_get_global_position(self);
+            at.y = g->player != NULL ? gd_get_position(g->player).y : 0.0f;
+            gd_set_position(enemy, at);
         }
         s->time = 0.0f;
     }
@@ -1304,14 +1252,11 @@ static void disco_ready(Node *self, NeonDisco *d)
 
 static void disco_update(Node *self, NeonDisco *d, float dt)
 {
-    float c[4];
+    GdColor c;
 
     if (d->mode == 1) {
         /* Unity's DeadlyObstacle and PingPongTexture: red going up and down once a second. */
-        c[0] = ping_pong(self->scene->time, 1.0f) * d->brightness;
-        c[1] = c[2] = 0.0f;
-        c[3] = 1.0f;
-        rr_mesh_set_albedo_color(self, c);
+        gd_set_albedo_color(self, gd_color(gd_pingpong(self->scene->time, 1.0f) * d->brightness, 0.0f, 0.0f, 1.0f));
         return;
     }
     d->left -= dt;
@@ -1319,14 +1264,14 @@ static void disco_update(Node *self, NeonDisco *d, float dt)
         return;
     }
     d->left = d->interval;
-    c[0] = frand(0.0f, 1.0f);
-    c[1] = frand(0.0f, 1.0f);
-    c[2] = frand(0.0f, 1.0f);
-    c[3] = c[0]; /* Unity's DiscoFloor put the red into the alpha too */
-    c[0] *= d->brightness;
-    c[1] *= d->brightness;
-    c[2] *= d->brightness;
-    rr_mesh_set_albedo_color(self, c);
+    c.r = frand(0.0f, 1.0f);
+    c.g = frand(0.0f, 1.0f);
+    c.b = frand(0.0f, 1.0f);
+    c.a = c.r; /* Unity's DiscoFloor put the red into the alpha too */
+    c.r *= d->brightness;
+    c.g *= d->brightness;
+    c.b *= d->brightness;
+    gd_set_albedo_color(self, c);
 }
 
 COMPONENT_BEGIN(NeonDisco, "NeonDisco")
@@ -1355,26 +1300,26 @@ static void flicker_ready(Node *self, NeonFlicker *f)
 
 static void flicker_update(Node *self, NeonFlicker *f, float dt)
 {
-    float c[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+    GdColor c = GD_COLOR_WHITE;
 
-    if (!visible_in_tree(self)) {
+    if (!gd_is_visible_in_tree(self)) {
         f->shown = 0.0f;
         return;
     }
     /* Unscaled: the game over shows while the game runs slowly. */
     f->shown += rr_get_time_scale() > 0.0f ? dt / rr_get_time_scale() : 0.0f;
     if (f->colors) {
-        c[0] = frand(0.0f, 1.0f);
-        c[1] = frand(0.0f, 1.0f);
-        c[2] = frand(0.0f, 1.0f);
+        c.r = frand(0.0f, 1.0f);
+        c.g = frand(0.0f, 1.0f);
+        c.b = frand(0.0f, 1.0f);
     }
     if (f->blink) {
-        c[3] = ping_pong(f->shown * 30.0f, 1.0f);
+        c.a = gd_pingpong(f->shown * 30.0f, 1.0f);
         if (f->duration > 0.0f && f->shown >= f->duration) {
             show(self, false);
         }
     }
-    rr_canvas_item_set_modulate(self, c);
+    gd_set_modulate(self, c);
 }
 
 COMPONENT_BEGIN(NeonFlicker, "NeonFlicker")

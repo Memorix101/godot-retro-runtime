@@ -145,11 +145,7 @@ void sp_set_visible(Node *node, bool visible)
     if (node == NULL) {
         return;
     }
-    if (visible) {
-        node->flags |= RR_NODE_FLAG_VISIBLE;
-    } else {
-        node->flags &= (uint8_t)~RR_NODE_FLAG_VISIBLE;
-    }
+    gd_set_visible(node, visible);
 }
 
 void sp_play_sfx(Node *sfx)
@@ -257,6 +253,7 @@ void sp_draw_anim_at(SpWorld *w, uint16_t anim_id, int frame_idx, float x, float
     const SpelunkyFrame *fr;
     SpSpritePool *pool;
     Node *n;
+    GdTransform xf;
     float px, py;
 
     if (anim_id >= SP_ANIM_COUNT) {
@@ -282,20 +279,20 @@ void sp_draw_anim_at(SpWorld *w, uint16_t anim_id, int frame_idx, float x, float
     py = floorf(y - (float)fr->oy + 0.5f);
     if (!flip_h) {
         px = floorf(x - (float)fr->ox + 0.5f);
-        n->local.m[0] = 1.0f;
-        n->local.m[1] = 0.0f;
-        n->local.m[3] = 0.0f;
-        n->local.m[4] = 1.0f;
     } else {
         float pivot = (fr->ox == 0) ? (float)fr->w : (float)fr->ox;
         px = floorf(x + pivot + 0.5f);
-        n->local.m[0] = -1.0f;
-        n->local.m[1] = 0.0f;
-        n->local.m[3] = 0.0f;
-        n->local.m[4] = 1.0f;
     }
-    n->local.m[9] = px;
-    n->local.m[10] = py;
+    /* The axes are written out, not set as a scale: a 2D node that is mirrored in X reads
+     * back as one turned half round and mirrored in Y, in Godot as here. */
+    xf = gd_get_transform(n);
+    xf.basis.x.x = flip_h ? -1.0f : 1.0f;
+    xf.basis.x.y = 0.0f;
+    xf.basis.y.x = 0.0f;
+    xf.basis.y.y = 1.0f;
+    xf.origin.x = px;
+    xf.origin.y = py;
+    gd_set_transform(n, xf);
     sp_set_visible(n, true);
 }
 

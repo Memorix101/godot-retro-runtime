@@ -16,10 +16,8 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "../core/rr_scene.h"
+#include "../core/gd_api.h"
 #include "game_state.h"
-
-#define PI_F 3.14159265f
 
 typedef struct {
     float       push;         /* exported: metres per second the stick adds per second */
@@ -40,12 +38,13 @@ typedef struct {
     const char *menu_scene;   /* exported */
 
     int   act_left, act_right, act_up, act_down, act_cancel;
-    float start[3], start_yaw; /* where the ball starts again, and the view there */
-    float yaw;                 /* the way the camera looks, around Y; 0 is along -Z */
-    float distance, elevation; /* of the camera from the ball: metres, and radians above it */
-    float lean[2];             /* the stick, smoothed: right and forward, -1..1 */
-    float face;                /* the way the rider looks, around Y */
-    float spin[9];             /* how the shell is turned: its three axes */
+    GdVec3  start;             /* where the ball starts again */
+    float   start_yaw;         /* and the view there */
+    float   yaw;                 /* the way the camera looks, around Y; 0 is along -Z */
+    float   distance, elevation; /* of the camera from the ball: metres, and radians above it */
+    GdVec2  lean;                /* the stick, smoothed: x to the right and y forward, -1..1 */
+    float   face;                /* the way the rider looks, around Y */
+    GdBasis spin;                /* how the shell is turned */
     int   coins, coin_total;
     char  coin_text[24];
     int   lives;
@@ -62,41 +61,6 @@ typedef struct {
 
 #define SAVE_NAME  "RR_BALL"
 #define SAVE_MAGIC 0x424C4C31u
-
-static float dot(const float *a, const float *b)
-{
-    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-}
-
-static void cross(const float *a, const float *b, float *out)
-{
-    out[0] = a[1] * b[2] - a[2] * b[1];
-    out[1] = a[2] * b[0] - a[0] * b[2];
-    out[2] = a[0] * b[1] - a[1] * b[0];
-}
-
-static void normalize(float *v)
-{
-    const float length = sqrtf(dot(v, v));
-    if (length > 0.00001f) {
-        v[0] /= length;
-        v[1] /= length;
-        v[2] /= length;
-    }
-}
-
-/* The difference between two directions, brought into -PI..PI. */
-static float turn(float from, float to)
-{
-    float d = to - from;
-    while (d > PI_F) {
-        d -= 2.0f * PI_F;
-    }
-    while (d < -PI_F) {
-        d += 2.0f * PI_F;
-    }
-    return d;
-}
 
 static void show_coins(BallRoller *b)
 {
@@ -128,30 +92,26 @@ static void ball_roller_ready(Node *self, BallRoller *b)
     GameState *game = game_state(self->scene);
     BallSave   save;
     Node      *n = NULL;
-    int        i;
 
     b->act_left   = rr_action(self->scene, "move_left");
     b->act_right  = rr_action(self->scene, "move_right");
     b->act_up     = rr_action(self->scene, "move_up");
     b->act_down   = rr_action(self->scene, "move_down");
     b->act_cancel = rr_action(self->scene, "ui_cancel");
-    for (i = 0; i < 3; i++) {
-        b->start[i] = self->local.m[9 + i];
-    }
+    b->start     = gd_get_position(self);
     b->distance  = 7.0f;
     b->elevation = 0.45f;
     if (b->camera != NULL) {
         /* Where the camera is in the scene says how far behind and above the ball it
          * stays. The two must have the same parent. */
-        const float d[3] = { b->camera->local.m[9] - self->local.m[9], b->camera->local.m[10] - self->local.m[10],
-                             b->camera->local.m[11] - self->local.m[11] };
-        b->distance  = sqrtf(dot(d, d));
-        b->elevation = atan2f(d[1], sqrtf(d[0] * d[0] + d[2] * d[2]));
-        b->yaw       = atan2f(d[0], d[2]);
+        const GdVec3 d = gd_v3_sub(gd_get_position(b->camera), gd_get_position(self));
+        b->distance  = gd_v3_length(d);
+        b->elevation = atan2f(d.y, sqrtf(d.x * d.x + d.z * d.z));
+        b->yaw       = atan2f(d.x, d.z);
     }
     b->start_yaw = b->yaw;
-    b->face      = b->yaw + PI_F;
-    b->spin[0] = b->spin[4] = b->spin[8] = 1.0f;
+    b->face      = b->yaw + GD_PI;
+    b->spin      = gd_basis_identity();
     while ((n = rr_scene_find_tagged(self->scene, "coin", n)) != NULL) {
         b->coin_total++;
     }
@@ -164,106 +124,68 @@ static void ball_roller_ready(Node *self, BallRoller *b)
 }
 
 /* Turns the shell by `angle` around `axis` (unit length) and writes it to the node. */
-static void roll_shell(BallRoller *b, const float *axis, float angle)
+static void roll_shell(BallRoller *b, GdVec3 axis, float angle)
 {
-    const float s = sinf(angle), c = cosf(angle);
-    float      *x = &b->spin[0], *y = &b->spin[3], *z = &b->spin[6];
-    int         i, k;
-
-    for (i = 0; i < 3; i++) {
-        float *v = &b->spin[i * 3], side[3];
-        const float along = dot(axis, v) * (1.0f - c);
-        cross(axis, v, side);
-        for (k = 0; k < 3; k++) {
-            v[k] = v[k] * c + side[k] * s + axis[k] * along;
-        }
-    }
     /* Many small turns add up their rounding: make the axes square again. */
-    normalize(x);
-    {
-        const float xy = dot(x, y);
-        for (k = 0; k < 3; k++) {
-            y[k] -= x[k] * xy;
-        }
-    }
-    normalize(y);
-    cross(x, y, z);
+    b->spin = gd_basis_orthonormalized(gd_basis_rotated(b->spin, axis, angle));
     if (b->shell != NULL) {
-        memcpy(b->shell->local.m, b->spin, sizeof(b->spin));
+        gd_set_basis(b->shell, b->spin);
     }
 }
 
-static void place_camera(BallRoller *b, const float *pos)
+static void place_camera(BallRoller *b, GdVec3 pos)
 {
-    static const float up[3] = { 0.0f, 1.0f, 0.0f };
-    const float        tilt = b->tilt_degrees * PI_F / 180.0f;
+    const float tilt = gd_deg_to_rad(b->tilt_degrees);
     /* Pushing forward leans the floor away from the viewer, which shows more of its top:
      * the camera goes up. Pushing sideways leans the picture that way. */
-    const float elevation = b->elevation + tilt * b->lean[1], roll = tilt * b->lean[0];
-    const float forward[3] = { -sinf(b->yaw), 0.0f, -cosf(b->yaw) };
-    const float target[3] = { pos[0], pos[1] + 0.6f, pos[2] };
-    const float cs = cosf(roll), sn = sinf(roll);
-    float       eye[3], x[3], y[3], z[3], *m;
-    int         k;
+    const float  elevation = b->elevation + tilt * b->lean.y, roll = tilt * b->lean.x;
+    const GdVec3 forward = gd_v3(-sinf(b->yaw), 0.0f, -cosf(b->yaw));
+    const GdVec3 target = gd_v3(pos.x, pos.y + 0.6f, pos.z);
+    const GdVec3 eye = gd_v3_add(gd_v3_sub(pos, gd_v3_scale(forward, cosf(elevation) * b->distance)),
+                                 gd_v3_scale(GD_V3_UP, sinf(elevation) * b->distance));
 
     if (b->camera == NULL) {
         return;
     }
-    for (k = 0; k < 3; k++) {
-        eye[k] = pos[k] - forward[k] * cosf(elevation) * b->distance + up[k] * sinf(elevation) * b->distance;
-        z[k]   = eye[k] - target[k]; /* a camera looks along its -Z */
-    }
-    normalize(z);
-    cross(up, z, x);
-    normalize(x);
-    cross(z, x, y);
-    m = b->camera->local.m;
-    for (k = 0; k < 3; k++) {
-        m[k]     = x[k] * cs + y[k] * sn;
-        m[3 + k] = y[k] * cs - x[k] * sn;
-        m[6 + k] = z[k];
-        m[9 + k] = eye[k];
-    }
+    /* A camera looks along its -Z; the lean turns it around that axis. */
+    gd_set_transform(b->camera, gd_xform(gd_basis_mul(gd_basis_looking_at(gd_v3_sub(target, eye), GD_V3_UP, false),
+                                                      gd_basis_from_axis_angle(GD_V3_BACK, roll)),
+                                         eye));
 }
 
 static void ball_roller_update(Node *self, BallRoller *b, float dt)
 {
-    float *pos = &self->local.m[9];
-    float  v[3], forward[3], right[3], x, z, length, speed, blend;
-    int    i;
+    GdVec3 pos = gd_get_position(self);
+    GdVec3 v, forward, right;
+    GdVec2 stick;
+    float  speed, blend;
 
     if (rr_action_pressed(b->act_cancel)) {
         rr_change_scene(b->menu_scene);
         return;
     }
-    rr_rigid_body_get_linear_velocity(self, v);
-    if (pos[1] < b->fall_limit) {
+    v = gd_get_linear_velocity(self);
+    if (pos.y < b->fall_limit) {
         /* Fallen off: back to the last checkpoint with one life less. */
         if (--b->lives <= 0) {
             rr_change_scene(b->menu_scene);
             return;
         }
-        for (i = 0; i < 3; i++) {
-            pos[i] = b->start[i];
-            v[i]   = 0.0f;
-        }
-        b->yaw     = b->start_yaw;
-        b->lean[0] = b->lean[1] = 0.0f;
+        pos = b->start;
+        gd_set_position(self, pos);
+        v       = GD_V3_ZERO;
+        b->yaw  = b->start_yaw;
+        b->lean = GD_V2_ZERO;
     }
 
-    x = rr_action_strength(b->act_right) - rr_action_strength(b->act_left);
-    z = rr_action_strength(b->act_up) - rr_action_strength(b->act_down);
-    length = sqrtf(x * x + z * z);
-    if (length > 1.0f) {
-        x /= length;
-        z /= length;
-    }
+    /* x to the right, y forward. */
+    stick = gd_input_get_vector(b->act_left, b->act_right, b->act_down, b->act_up);
     if (b->done > 0.0f) {
         /* At the goal the ball comes to rest by itself, and a moment later the level ends. */
-        const float keep = 1.0f - 6.0f * dt;
-        x = z = 0.0f;
-        v[0] *= keep > 0.0f ? keep : 0.0f;
-        v[2] *= keep > 0.0f ? keep : 0.0f;
+        const float keep = gd_maxf(1.0f - 6.0f * dt, 0.0f);
+        stick = GD_V2_ZERO;
+        v.x *= keep;
+        v.z *= keep;
         b->done += dt;
         if (b->done > 2.5f) {
             rr_change_scene(b->menu_scene);
@@ -275,68 +197,58 @@ static void ball_roller_update(Node *self, BallRoller *b, float dt)
     show_status(b);
 
     /* The stick pushes along the view: up is away from the camera. */
-    forward[0] = -sinf(b->yaw); forward[1] = 0.0f; forward[2] = -cosf(b->yaw);
-    right[0]   = cosf(b->yaw);  right[1]   = 0.0f; right[2]   = -sinf(b->yaw);
-    v[0] += (right[0] * x + forward[0] * z) * b->push * dt;
-    v[2] += (right[2] * x + forward[2] * z) * b->push * dt;
-    speed = sqrtf(v[0] * v[0] + v[2] * v[2]);
+    forward = gd_v3(-sinf(b->yaw), 0.0f, -cosf(b->yaw));
+    right   = gd_v3(cosf(b->yaw), 0.0f, -sinf(b->yaw));
+    v.x += (right.x * stick.x + forward.x * stick.y) * b->push * dt;
+    v.z += (right.z * stick.x + forward.z * stick.y) * b->push * dt;
+    speed = sqrtf(v.x * v.x + v.z * v.z);
     if (speed > b->max_speed && speed > 0.0f) {
-        v[0] *= b->max_speed / speed;
-        v[2] *= b->max_speed / speed;
+        v.x *= b->max_speed / speed;
+        v.z *= b->max_speed / speed;
         speed = b->max_speed;
     }
-    rr_rigid_body_set_linear_velocity(self, v);
+    gd_set_linear_velocity(self, v);
 
-    blend = 6.0f * dt < 1.0f ? 6.0f * dt : 1.0f;
-    b->lean[0] += (x - b->lean[0]) * blend;
-    b->lean[1] += (z - b->lean[1]) * blend;
+    blend   = gd_minf(6.0f * dt, 1.0f);
+    b->lean = gd_v2_lerp(b->lean, stick, blend);
 
     if (speed > 0.05f) {
         /* A ball that rolls turns around the axis across its way. */
-        const float axis[3] = { v[2] / speed, 0.0f, -v[0] / speed };
-        roll_shell(b, axis, speed * dt / (b->radius > 0.01f ? b->radius : 0.5f));
+        roll_shell(b, gd_v3(v.z / speed, 0.0f, -v.x / speed), speed * dt / (b->radius > 0.01f ? b->radius : 0.5f));
     }
     if (speed > 1.0f) {
         /* The camera swings round to look where the ball is going: fast when the ball is,
          * and not at all for a ball that comes straight back at it, so that pulling the
          * stick back brakes without turning the view round. */
-        const float along = (v[0] * forward[0] + v[2] * forward[2]) / speed;
-        float       rate = 2.5f * (speed < 6.0f ? speed / 6.0f : 1.0f) * 0.5f * (1.0f + along) * dt;
-        b->yaw += turn(b->yaw, atan2f(-v[0], -v[2])) * (rate < 1.0f ? rate : 1.0f);
+        const float along = (v.x * forward.x + v.z * forward.z) / speed;
+        const float rate = 2.5f * (speed < 6.0f ? speed / 6.0f : 1.0f) * 0.5f * (1.0f + along) * dt;
+        b->yaw = gd_lerp_angle(b->yaw, atan2f(-v.x, -v.z), gd_minf(rate, 1.0f));
     }
     place_camera(b, pos);
 
     if (b->rider != NULL) {
-        float *m = b->rider->local.m;
         if (speed > 0.5f) {
-            b->face += turn(b->face, atan2f(v[0], v[2])) * blend; /* the model looks along +Z */
+            b->face = gd_lerp_angle(b->face, atan2f(v.x, v.z), blend); /* the model looks along +Z */
         }
-        m[0] = cosf(b->face); m[1] = 0.0f; m[2] = -sinf(b->face);
-        m[3] = 0.0f;          m[4] = 1.0f; m[5] = 0.0f;
-        m[6] = sinf(b->face); m[7] = 0.0f; m[8] = cosf(b->face);
+        gd_set_basis(b->rider, gd_basis_from_axis_angle(GD_V3_UP, b->face));
     }
     if (b->anim != NULL) {
         /* The rider keeps up with the ball: the faster it rolls, the faster the walk. */
         const char *clip = speed > 0.6f ? "walk" : "idle";
         const char *current = rr_anim_current(b->anim);
-        float       pace = speed / 3.0f;
         if (current == NULL || strcmp(current, clip) != 0) {
             rr_anim_play(b->anim, clip);
         }
-        pace = pace < 0.6f ? 0.6f : (pace > 4.0f ? 4.0f : pace);
-        rr_anim_set_speed_scale(b->anim, speed > 0.6f ? pace : 1.0f);
+        rr_anim_set_speed_scale(b->anim, speed > 0.6f ? gd_clampf(speed / 3.0f, 0.6f, 4.0f) : 1.0f);
     }
     if (b->shadow_ray != NULL && b->shadow != NULL) {
-        rr_raycast_force_update(b->shadow_ray);
-        if (rr_raycast_is_colliding(b->shadow_ray)) {
-            float ground[3];
-            rr_raycast_get_collision_point(b->shadow_ray, ground);
-            b->shadow->local.m[9]  = ground[0];
-            b->shadow->local.m[10] = ground[1] + 0.03f; /* just above, so it does not flicker */
-            b->shadow->local.m[11] = ground[2];
-            b->shadow->flags |= RR_NODE_FLAG_VISIBLE;
+        gd_force_raycast_update(b->shadow_ray);
+        if (gd_is_colliding(b->shadow_ray)) {
+            /* Just above the floor, so it does not flicker. */
+            gd_set_position(b->shadow, gd_v3_add(gd_get_collision_point(b->shadow_ray), gd_v3(0.0f, 0.03f, 0.0f)));
+            gd_show(b->shadow);
         } else {
-            b->shadow->flags &= (uint8_t)~RR_NODE_FLAG_VISIBLE;
+            gd_hide(b->shadow);
         }
     }
 }
@@ -344,7 +256,7 @@ static void ball_roller_update(Node *self, BallRoller *b, float dt)
 /* Connected to the `area_entered` signal of the ball's hitbox area. */
 static void ball_roller_on_area(Node *self, BallRoller *b, Node *area)
 {
-    if (area == NULL || !(area->flags & RR_NODE_FLAG_VISIBLE)) {
+    if (area == NULL || !gd_get_visible(area)) {
         return;
     }
     if (rr_node_has_tag(area, "coin")) {
@@ -361,12 +273,10 @@ static void ball_roller_on_area(Node *self, BallRoller *b, Node *area)
             }
             rr_anim_play(anim, "collect");
         } else {
-            area->flags &= (uint8_t)~RR_NODE_FLAG_VISIBLE;
+            gd_hide(area);
         }
         if (b->coin_burst != NULL) {
-            b->coin_burst->local.m[9]  = area->world.m[9];
-            b->coin_burst->local.m[10] = area->world.m[10] + 0.3f;
-            b->coin_burst->local.m[11] = area->world.m[11];
+            gd_set_position(b->coin_burst, gd_v3_add(gd_get_global_position(area), gd_v3(0.0f, 0.3f, 0.0f)));
             rr_particles_restart(b->coin_burst);
         }
         b->coins++;
@@ -376,9 +286,7 @@ static void ball_roller_on_area(Node *self, BallRoller *b, Node *area)
         }
     } else if (rr_node_has_tag(area, "checkpoint")) {
         /* From now on a fall leads back here, looking the way the ball came through. */
-        b->start[0]  = area->world.m[9];
-        b->start[1]  = area->world.m[10] + b->radius + 0.1f;
-        b->start[2]  = area->world.m[11];
+        b->start     = gd_v3_add(gd_get_global_position(area), gd_v3(0.0f, b->radius + 0.1f, 0.0f));
         b->start_yaw = b->yaw;
     } else if (rr_node_has_tag(area, "goal") && b->done <= 0.0f) {
         if (b->best <= 0.0f || b->time < b->best) {

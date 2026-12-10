@@ -2,7 +2,7 @@
  * the car's hitbox enters the finish area. Placeholder script: components/player_car.gd. */
 #include <stdio.h>
 
-#include "../core/rr_scene.h"
+#include "../core/gd_api.h"
 
 typedef struct {
     float       max_speed;        /* exported */
@@ -13,11 +13,11 @@ typedef struct {
     Node       *speed_label;      /* exported */
     const char *menu_scene;       /* exported */
 
-    int   act_accelerate, act_brake, act_left, act_right;
-    float speed;
-    float start_x;
-    float camera_offset[3];
-    char  speed_text[16];
+    int    act_accelerate, act_brake, act_left, act_right;
+    float  speed;
+    float  start_x;
+    GdVec3 camera_offset;
+    char   speed_text[16];
 } PlayerCar;
 
 /* Share of the acceleration that slows the car down when no pedal is pressed. */
@@ -27,17 +27,13 @@ typedef struct {
  * is only right while both have the same parent. */
 static void player_car_ready(Node *self, PlayerCar *car)
 {
-    int i;
-
     car->act_accelerate = rr_action(self->scene, "accelerate");
     car->act_brake      = rr_action(self->scene, "brake");
     car->act_left       = rr_action(self->scene, "steer_left");
     car->act_right      = rr_action(self->scene, "steer_right");
-    car->start_x        = self->local.m[9];
-    for (i = 0; i < 3; i++) {
-        if (car->camera != NULL) {
-            car->camera_offset[i] = car->camera->local.m[9 + i] - self->local.m[9 + i];
-        }
+    car->start_x        = gd_get_position(self).x;
+    if (car->camera != NULL) {
+        car->camera_offset = gd_v3_sub(gd_get_position(car->camera), gd_get_position(self));
     }
 }
 
@@ -45,33 +41,20 @@ static void player_car_update(Node *self, PlayerCar *car, float dt)
 {
     const float pedal = rr_action_strength(car->act_accelerate) - rr_action_strength(car->act_brake);
     const float steer = rr_action_strength(car->act_right) - rr_action_strength(car->act_left);
-    float       x;
-    int         i;
+    GdVec3      position;
 
     car->speed += (pedal != 0.0f ? pedal : -COASTING_DRAG) * car->acceleration * dt;
-    if (car->speed < 0.0f) {
-        car->speed = 0.0f;
-    } else if (car->speed > car->max_speed) {
-        car->speed = car->max_speed;
-    }
+    car->speed = gd_clampf(car->speed, 0.0f, car->max_speed);
 
     /* Forward is the node's local -Z axis; steering slides the car sideways, more the
      * faster it goes. */
-    for (i = 0; i < 3; i++) {
-        self->local.m[9 + i] -= self->local.m[6 + i] * car->speed * dt;
-    }
-    x = self->local.m[9] + steer * car->steer_speed * (car->speed / car->max_speed) * dt;
-    if (x < car->start_x - car->track_half_width) {
-        x = car->start_x - car->track_half_width;
-    } else if (x > car->start_x + car->track_half_width) {
-        x = car->start_x + car->track_half_width;
-    }
-    self->local.m[9] = x;
+    position = gd_v3_sub(gd_get_position(self), gd_v3_scale(gd_v3_scale(gd_get_basis(self).z, car->speed), dt));
+    position.x = gd_clampf(position.x + steer * car->steer_speed * (car->speed / car->max_speed) * dt,
+                           car->start_x - car->track_half_width, car->start_x + car->track_half_width);
+    gd_set_position(self, position);
 
     if (car->camera != NULL) {
-        for (i = 0; i < 3; i++) {
-            car->camera->local.m[9 + i] = self->local.m[9 + i] + car->camera_offset[i];
-        }
+        gd_set_position(car->camera, gd_v3_add(position, car->camera_offset));
     }
     if (car->speed_label != NULL) {
         snprintf(car->speed_text, sizeof(car->speed_text), "%d km/h", (int)(car->speed * 3.6f));

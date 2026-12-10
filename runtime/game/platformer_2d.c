@@ -9,7 +9,7 @@
  * animations "idle", "walk" and "jump". */
 #include <stdio.h>
 
-#include "../core/rr_scene.h"
+#include "../core/gd_api.h"
 
 typedef struct {
     float       run_speed;  /* exported, pixels per second */
@@ -21,12 +21,12 @@ typedef struct {
     Node       *coin_sound; /* exported */
     const char *menu_scene; /* exported */
 
-    int   act_left, act_right, act_jump, act_cancel;
-    float start_x, start_y;
-    float velocity[3];
-    bool  hit_hazard;
-    int   coins, coin_total;
-    char  coin_text[24];
+    int    act_left, act_right, act_jump, act_cancel;
+    GdVec2 start;
+    GdVec3 velocity; /* Z stays 0 */
+    bool   hit_hazard;
+    int    coins, coin_total;
+    char   coin_text[24];
 } PlatformPlayer2D;
 
 static void show_coins(PlatformPlayer2D *p)
@@ -45,8 +45,7 @@ static void platform_player_2d_ready(Node *self, PlatformPlayer2D *p)
     p->act_right  = rr_action(self->scene, "move_right");
     p->act_jump   = rr_action(self->scene, "jump");
     p->act_cancel = rr_action(self->scene, "ui_cancel");
-    p->start_x = self->local.m[9];
-    p->start_y = self->local.m[10];
+    p->start      = gd_get_position_2d(self);
     while ((n = rr_scene_find_tagged(self->scene, "coin", n)) != NULL) {
         p->coin_total++;
     }
@@ -55,30 +54,29 @@ static void platform_player_2d_ready(Node *self, PlatformPlayer2D *p)
 
 static void platform_player_2d_update(Node *self, PlatformPlayer2D *p, float dt)
 {
-    const float move = rr_action_strength(p->act_right) - rr_action_strength(p->act_left);
+    const float move = gd_input_get_axis(p->act_left, p->act_right);
     const bool  on_ground = rr_body_is_on_floor(self);
 
     if (rr_action_pressed(p->act_cancel)) {
         rr_change_scene(p->menu_scene);
         return;
     }
-    if (p->hit_hazard || self->local.m[10] > p->fall_limit) {
+    if (p->hit_hazard || gd_get_position_2d(self).y > p->fall_limit) {
         /* Back to the start after a hazard or a fall. */
-        self->local.m[9]  = p->start_x;
-        self->local.m[10] = p->start_y;
-        p->velocity[1] = 0.0f;
+        gd_set_position_2d(self, p->start);
+        p->velocity.y = 0.0f;
         p->hit_hazard = false;
     }
 
     /* Y points down the screen. Letting go of the button cuts a jump short. */
-    p->velocity[0] = move * p->run_speed;
+    p->velocity.x = move * p->run_speed;
     if (on_ground && rr_action_pressed(p->act_jump)) {
-        p->velocity[1] = -p->jump_speed;
-    } else if (p->velocity[1] < -0.4f * p->jump_speed && !rr_action_down(p->act_jump)) {
-        p->velocity[1] = -0.4f * p->jump_speed;
+        p->velocity.y = -p->jump_speed;
+    } else if (p->velocity.y < -0.4f * p->jump_speed && !rr_action_down(p->act_jump)) {
+        p->velocity.y = -0.4f * p->jump_speed;
     }
-    p->velocity[1] += p->gravity * dt;
-    rr_body_move_and_slide(self, p->velocity, dt);
+    p->velocity.y += p->gravity * dt;
+    gd_move_and_slide(self, &p->velocity, dt);
 
     if (p->sprite != NULL) {
         if (move != 0.0f) {
@@ -92,11 +90,11 @@ static void platform_player_2d_update(Node *self, PlatformPlayer2D *p, float dt)
 static void platform_player_2d_on_area(Node *self, PlatformPlayer2D *p, Node *area)
 {
     (void)self;
-    if (area == NULL || !(area->flags & RR_NODE_FLAG_VISIBLE)) {
+    if (area == NULL || !gd_get_visible(area)) {
         return; /* a coin that was collected before */
     }
     if (rr_node_has_tag(area, "coin")) {
-        area->flags &= (uint8_t)~RR_NODE_FLAG_VISIBLE;
+        gd_hide(area);
         p->coins++;
         show_coins(p);
         if (p->coin_sound != NULL) {

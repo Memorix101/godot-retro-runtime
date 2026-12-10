@@ -8,8 +8,8 @@
 #include <string.h>
 
 #include "../core/rr_internal.h" /* rr_audio_mix: what a player sounds like, which only a test asks */
+#include "../core/gd_api.h"
 #include "../core/rr_platform.h" /* the size of the screen */
-#include "../core/rr_scene.h"
 #include "game_state.h"
 
 /* A custom resource: components/tests/test_stats.gd. */
@@ -79,7 +79,8 @@ static bool near(float a, float b)
 
 static void feature_test_update(Node *self, FeatureTest *test, float dt)
 {
-    float  v[3], volume, pan;
+    GdVec3 v;
+    float  volume, pan;
     Node  *hit;
     GameState *game = game_state(self->scene);
     uint32_t   block[2] = { 0x52455452u, 77u }, back[2] = { 0u, 0u };
@@ -100,17 +101,16 @@ static void feature_test_update(Node *self, FeatureTest *test, float dt)
         test->act_cancel = rr_action(self->scene, "ui_cancel");
         test->walker         = rr_scene_find_tagged(self->scene, "walker", NULL);
         test->ball           = rr_scene_find_tagged(self->scene, "ball", NULL);
-        test->walker_start_x = test->walker->local.m[9];
+        test->walker_start_x = gd_get_position(test->walker).x;
     }
     {
-        float walk[3] = { 2.0f, test->walker_fall - 9.8f * dt, 0.0f }, speed[3];
-        rr_body_move_and_slide(test->walker, walk, dt);
-        test->walker_fall = walk[1];
-        rr_rigid_body_get_linear_velocity(test->ball, speed);
-        if (speed[1] > 0.5f) {
+        GdVec3 walk = gd_v3(2.0f, test->walker_fall - 9.8f * dt, 0.0f);
+        gd_move_and_slide(test->walker, &walk, dt);
+        test->walker_fall = walk.y;
+        if (gd_get_linear_velocity(test->ball).y > 0.5f) {
             test->ball_bounced = true;
         }
-        if (test->ball->local.m[10] < 0.95f) {
+        if (gd_get_position(test->ball).y < 0.95f) {
             test->ball_sank = true; /* the pad's top is at 0.5, the ball's radius is 0.5 */
         }
     }
@@ -119,8 +119,9 @@ static void feature_test_update(Node *self, FeatureTest *test, float dt)
         test->follower_loop->value = 12.0f; /* once around a path of length 10 */
         test->bar->value           = 75.0f;
         {
-            const float to[3] = { 4.0f, 0.0f, 0.0f }, full = 100.0f;
-            rr_tween_property(test->tween_target, RR_TWEEN_POSITION, to, 0.25f, 0.0f,
+            const GdVec3 to = gd_v3(4.0f, 0.0f, 0.0f);
+            const float  full = 100.0f;
+            rr_tween_property(test->tween_target, RR_TWEEN_POSITION, &to.x, 0.25f, 0.0f,
                               RR_TRANS_QUAD, RR_EASE_OUT);
             rr_tween_property(test->bar, RR_TWEEN_VALUE, &full, 0.2f, 0.1f, RR_TRANS_LINEAR,
                               RR_EASE_IN);
@@ -134,7 +135,7 @@ static void feature_test_update(Node *self, FeatureTest *test, float dt)
         const float t = test->since < 0.25f ? test->since / 0.25f : 1.0f;
         const float late = test->since - 0.1f;
         const float u = late < 0.0f ? 0.0f : (late < 0.2f ? late / 0.2f : 1.0f);
-        check(test, near(test->tween_target->local.m[9], 4.0f * (1.0f - (1.0f - t) * (1.0f - t))),
+        check(test, near(gd_get_position(test->tween_target).x, 4.0f * (1.0f - (1.0f - t) * (1.0f - t))),
               "tween on its way");
         check(test, near(test->bar->value, 75.0f + 25.0f * u), "tween with a delay");
     }
@@ -144,42 +145,47 @@ static void feature_test_update(Node *self, FeatureTest *test, float dt)
     }
 
     /* RayCast3D */
-    check(test, rr_raycast_is_colliding(test->ray_down), "RayDown is colliding");
-    hit = rr_raycast_get_collider(test->ray_down);
+    check(test, gd_is_colliding(test->ray_down), "RayDown is colliding");
+    hit = gd_get_collider(test->ray_down);
     check(test, hit != NULL && strcmp(hit->name, "Floor") == 0, "RayDown hits Floor");
-    rr_raycast_get_collision_point(test->ray_down, v);
-    check(test, near(v[0], 0.0f) && near(v[1], 1.0f) && near(v[2], 0.0f), "RayDown point");
-    rr_raycast_get_collision_normal(test->ray_down, v);
-    check(test, near(v[0], 0.0f) && near(v[1], 1.0f) && near(v[2], 0.0f), "RayDown normal");
-    check(test, !rr_raycast_is_colliding(test->ray_miss), "RayMiss hits nothing");
-    test->ray_miss->local.m[9] = 1.0f; /* over the floor now */
-    check(test, !rr_raycast_is_colliding(test->ray_miss), "RayMiss keeps its result until updated");
-    rr_raycast_force_update(test->ray_miss);
-    check(test, rr_raycast_is_colliding(test->ray_miss), "RayMiss hits after force_update");
+    v = gd_get_collision_point(test->ray_down);
+    check(test, near(v.x, 0.0f) && near(v.y, 1.0f) && near(v.z, 0.0f), "RayDown point");
+    v = gd_get_collision_normal(test->ray_down);
+    check(test, near(v.x, 0.0f) && near(v.y, 1.0f) && near(v.z, 0.0f), "RayDown normal");
+    check(test, !gd_is_colliding(test->ray_miss), "RayMiss hits nothing");
+    v   = gd_get_position(test->ray_miss);
+    v.x = 1.0f; /* over the floor now */
+    gd_set_position(test->ray_miss, v);
+    check(test, !gd_is_colliding(test->ray_miss), "RayMiss keeps its result until updated");
+    gd_force_raycast_update(test->ray_miss);
+    check(test, gd_is_colliding(test->ray_miss), "RayMiss hits after force_update");
 
     /* RayCast2D against an Area2D with a circle */
-    hit = rr_raycast_get_collider(test->ray_2d);
+    hit = gd_get_collider(test->ray_2d);
     check(test, hit != NULL && strcmp(hit->name, "Bubble") == 0, "Ray2D hits Bubble");
-    rr_raycast_get_collision_point(test->ray_2d, v);
-    check(test, near(v[0], 40.0f) && near(v[1], 0.0f), "Ray2D point");
-    rr_raycast_get_collision_normal(test->ray_2d, v);
-    check(test, near(v[0], -1.0f) && near(v[1], 0.0f), "Ray2D normal");
+    v = gd_get_collision_point(test->ray_2d);
+    check(test, near(v.x, 40.0f) && near(v.y, 0.0f), "Ray2D point");
+    v = gd_get_collision_normal(test->ray_2d);
+    check(test, near(v.x, -1.0f) && near(v.y, 0.0f), "Ray2D normal");
 
     /* Path3D, PathFollow3D */
     check(test, near(rr_path_get_length(test->track), 10.0f), "Track length");
     check(test, near(test->follower->value, 10.0f), "Follower stops at the end");
-    check(test, near(test->follower->local.m[9], 10.0f), "Follower position");
+    check(test, near(gd_get_position(test->follower).x, 10.0f), "Follower position");
     check(test, near(test->follower_loop->value, 2.0f), "FollowerLoop wraps");
-    check(test, near(test->follower_loop->local.m[9], 2.0f), "FollowerLoop position");
+    check(test, near(gd_get_position(test->follower_loop).x, 2.0f), "FollowerLoop position");
     /* -Z looks along the path, which runs along +X. */
-    check(test, near(test->follower_loop->local.m[6], -1.0f) && near(test->follower_loop->local.m[4], 1.0f),
+    check(test, near(gd_get_basis(test->follower_loop).z.x, -1.0f) && near(gd_get_basis(test->follower_loop).y.y, 1.0f),
           "FollowerLoop rotation");
+    /* The world matrix the runtime keeps, not one worked out from the local ones: that the
+     * runtime has brought it up to date is what is checked. */
     check(test, near(test->follower_loop->world.m[9], 2.0f), "FollowerLoop world position");
 
     /* Path2D, PathFollow2D: X looks along the path, which runs down the screen. */
-    check(test, near(test->follower_2d->local.m[9], 0.0f) && near(test->follower_2d->local.m[10], 30.0f),
+    check(test,
+          near(gd_get_position_2d(test->follower_2d).x, 0.0f) && near(gd_get_position_2d(test->follower_2d).y, 30.0f),
           "Follower2D position");
-    check(test, near(test->follower_2d->local.m[0], 0.0f) && near(test->follower_2d->local.m[1], 1.0f),
+    check(test, near(gd_get_basis(test->follower_2d).x.x, 0.0f) && near(gd_get_basis(test->follower_2d).x.y, 1.0f),
           "Follower2D rotation");
 
     /* Audio: a 3D player one unit size to the right of the camera, a 2D player half way
@@ -192,8 +198,9 @@ static void feature_test_update(Node *self, FeatureTest *test, float dt)
          * platform: on one of 640 pixels both values are 0.5. */
         const RRPkgAudioNode *a = (const RRPkgAudioNode *)test->speaker_2d->data;
         const float           half = (float)RR_SCREEN_WIDTH * 0.5f;
-        const float           dx = test->speaker_2d->world.m[9] - half;
-        check(test, near(test->speaker_2d->world.m[10], (float)RR_SCREEN_HEIGHT * 0.5f) &&
+        const GdVec2          at = gd_get_global_position_2d(test->speaker_2d);
+        const float           dx = at.x - half;
+        check(test, near(at.y, (float)RR_SCREEN_HEIGHT * 0.5f) &&
                         near(volume, 1.0f - fabsf(dx) / a->max_distance) && near(pan, dx / half),
               "AudioStreamPlayer2D volume and pan");
     }
@@ -240,20 +247,20 @@ static void feature_test_update(Node *self, FeatureTest *test, float dt)
 
     /* Bodies with round shapes, a rotated static box and a rigid body */
     check(test, rr_body_is_on_floor(test->walker), "capsule stands on the ramp");
-    check(test, test->walker->local.m[9] > test->walker_start_x + 0.8f, "capsule walks along the ramp");
-    check(test, test->walker->local.m[10] > 1.6f, "capsule climbs the ramp");
+    check(test, gd_get_position(test->walker).x > test->walker_start_x + 0.8f, "capsule walks along the ramp");
+    check(test, gd_get_position(test->walker).y > 1.6f, "capsule climbs the ramp");
     check(test, test->ball_bounced && !test->ball_sank, "rigid body bounces off the pad");
-    check(test, near(test->ball->local.m[9], -8.0f), "rigid body falls straight");
+    check(test, near(gd_get_position(test->ball).x, -8.0f), "rigid body falls straight");
 
     /* Tweens */
-    check(test, near(test->tween_target->local.m[9], 4.0f) && !rr_tween_is_running(test->tween_target),
+    check(test, near(gd_get_position(test->tween_target).x, 4.0f) && !rr_tween_is_running(test->tween_target),
           "tween end");
     check(test, near(test->bar->value, 100.0f), "tween of a value");
 
     /* AnimationPlayer: 2D tracks, a method track and the finished signal */
-    check(test, near(test->mover->local.m[9], 100.0f) && near(test->mover->local.m[10], 50.0f),
+    check(test, near(gd_get_position_2d(test->mover).x, 100.0f) && near(gd_get_position_2d(test->mover).y, 50.0f),
           "2D position track");
-    check(test, near(test->mover->local.m[0], 0.0f) && near(test->mover->local.m[1], 1.0f),
+    check(test, near(gd_get_basis(test->mover).x.x, 0.0f) && near(gd_get_basis(test->mover).x.y, 1.0f),
           "2D rotation track");
     check(test, test->anim_marks == 1, "method track");
     check(test, test->anim_finished, "animation_finished signal");
@@ -368,41 +375,42 @@ typedef struct {
 
 static void trigger_stress_update(Node *self, TriggerStress *t, float dt)
 {
-    float walk[3] = { 2.0f, 0.0f, 0.0f };
+    GdVec3 walk = gd_v3(2.0f, 0.0f, 0.0f);
 
-    rr_body_move_and_slide(t->free_walker, walk, dt);
-    walk[0] = 2.0f;
-    rr_body_move_and_slide(t->blocked_walker, walk, dt);
+    gd_move_and_slide(t->free_walker, &walk, dt);
+    walk.x = 2.0f;
+    gd_move_and_slide(t->blocked_walker, &walk, dt);
     t->frame++;
     if (t->frame == 3) {
         /* All signals of the start are in: two per overlapping pair. */
         printf("stress: entered %d\n", t->entered);
-        t->row->local.m[10] -= 5.0f; /* breaks the 10 pairs between the first two rows */
+        /* Breaks the 10 pairs between the first two rows. */
+        gd_set_position(t->row, gd_v3_sub(gd_get_position(t->row), gd_v3(0.0f, 5.0f, 0.0f)));
     } else if (t->frame == 6) {
         printf("stress: exited %d\n", t->exited);
         {
             Node *ray = NULL;
             int   hits = 0, gaps = 0, rays = 0;
             while ((ray = rr_scene_find_tagged(self->scene, "hit_ray", ray)) != NULL) {
-                const Node *hit = rr_raycast_get_collider(ray);
-                float       point[3];
-                rr_raycast_get_collision_point(ray, point);
+                Node        *hit = gd_get_collider(ray);
+                const GdVec3 point = gd_get_collision_point(ray);
+                const GdVec3 from = gd_get_global_position(ray);
                 /* The body in line with the ray, at the front of its box. */
-                hits += hit != NULL && fabsf(hit->world.m[9] - ray->world.m[9]) < 0.01f &&
-                        fabsf(hit->world.m[10] - ray->world.m[10]) < 0.01f &&
-                        fabsf(point[2] + 19.8f) < 0.01f;
+                hits += hit != NULL && fabsf(gd_get_global_position(hit).x - from.x) < 0.01f &&
+                        fabsf(gd_get_global_position(hit).y - from.y) < 0.01f &&
+                        fabsf(point.z + 19.8f) < 0.01f;
                 rays++;
             }
             while ((ray = rr_scene_find_tagged(self->scene, "gap_ray", ray)) != NULL) {
-                gaps += !rr_raycast_is_colliding(ray);
+                gaps += !gd_is_colliding(ray);
             }
             printf("stress: rays %d/%d hit, %d/10 through the gaps\n", hits, rays, gaps);
         }
     } else if (t->frame == 30) {
         /* 30 steps of 2 m/s at 1/60 s from x = -1, and the other one stopped by the box
          * at x = 0 (half size 0.2) with its radius of 0.2. */
-        printf("stress: walkers at %.2f and %.2f\n", (double)t->free_walker->local.m[9],
-               (double)t->blocked_walker->local.m[9]);
+        printf("stress: walkers at %.2f and %.2f\n", (double)gd_get_position(t->free_walker).x,
+               (double)gd_get_position(t->blocked_walker).x);
         fflush(stdout);
     }
 }
@@ -512,13 +520,13 @@ typedef struct {
 static void tile_test_update(Node *self, TileTest *t, float dt)
 {
     Node *const bodies[4] = { t->jumper, t->roller, t->faller, t->riser };
-    float       walk[3] = { 200.0f, 0.0f, 0.0f };
+    GdVec3      walk = gd_v3(200.0f, 0.0f, 0.0f);
     int         i;
 
     (void)self;
     t->frame++;
     for (i = 0; i < 4; i++) {
-        float velocity[3] = { 0.0f, 0.0f, 0.0f };
+        GdVec3 velocity = GD_V3_ZERO;
         /* The ones that start below are thrown up for a third of a second; after that
          * everything falls. Down is +Y in 2D. */
         if (i != 2 && t->frame <= 20) {
@@ -526,20 +534,20 @@ static void tile_test_update(Node *self, TileTest *t, float dt)
         } else {
             t->fall[i] += 900.0f * dt;
         }
-        velocity[1] = t->fall[i];
-        rr_body_move_and_slide(bodies[i], velocity, dt);
+        velocity.y = t->fall[i];
+        gd_move_and_slide(bodies[i], &velocity, dt);
         if (rr_body_is_on_floor(bodies[i])) {
             t->fall[i] = 0.0f;
         }
     }
     if (t->frame <= 60) {
-        rr_body_move_and_slide(t->sider, walk, dt);
+        gd_move_and_slide(t->sider, &walk, dt);
     }
     if (t->frame == 120) {
         printf("tiles: jumper %.1f roller %.1f faller %.1f riser %.1f sider %.1f\n",
-               (double)t->jumper->local.m[10], (double)t->roller->local.m[10],
-               (double)t->faller->local.m[10], (double)t->riser->local.m[10],
-               (double)t->sider->local.m[9]);
+               (double)gd_get_position_2d(t->jumper).y, (double)gd_get_position_2d(t->roller).y,
+               (double)gd_get_position_2d(t->faller).y, (double)gd_get_position_2d(t->riser).y,
+               (double)gd_get_position_2d(t->sider).x);
         fflush(stdout);
     }
 }
@@ -569,18 +577,18 @@ static void canvas_test_update(Node *self, CanvasTest *t, float dt)
 
     if (t->frame == 150) {
         /* What the previous frame left: the view after 150 frames. */
+        const GdVec2 far = gd_get_position_2d(t->far), strip = gd_get_position_2d(t->strip);
+        const GdVec2 bound = gd_get_position_2d(t->bound);
         printf("canvas: center %.1f %.1f far %.1f %.1f strip %.1f %.1f bound %.1f %.1f\n",
                (double)(scene->screen_offset[0] + (float)RR_SCREEN_WIDTH * 0.5f),
                (double)(scene->screen_offset[1] + (float)RR_SCREEN_HEIGHT * 0.5f),
-               (double)t->far->local.m[9], (double)t->far->local.m[10], (double)t->strip->local.m[9],
-               (double)t->strip->local.m[10], (double)t->bound->local.m[9],
-               (double)t->bound->local.m[10]);
+               (double)far.x, (double)far.y, (double)strip.x, (double)strip.y, (double)bound.x,
+               (double)bound.y);
         fflush(stdout);
     }
     t->frame++;
     if (t->frame <= 90) {
-        t->target->local.m[9]  += 240.0f * dt;
-        t->target->local.m[10] += 60.0f * dt;
+        gd_translate_2d(t->target, gd_v2(240.0f * dt, 60.0f * dt));
     }
 }
 
@@ -637,15 +645,13 @@ typedef struct {
  * done, as that script does. */
 static void anim_test_update(Node *self, AnimTest *t, float dt)
 {
-    const float *m = t->mover->local.m;
-
     (void)self;
     (void)dt;
     if (t->frame == 10 || t->frame == 26 || t->frame == 36 || t->frame == 70) {
-        const float length = sqrtf(m[6] * m[6] + m[7] * m[7] + m[8] * m[8]);
-        printf("anim: frame %d at %.2f %.2f %.2f facing %.2f %.2f %.2f\n", t->frame, (double)m[9],
-               (double)m[10], (double)m[11], (double)(m[6] / length), (double)(m[7] / length),
-               (double)(m[8] / length));
+        const GdVec3 at = gd_get_position(t->mover);
+        const GdVec3 facing = gd_v3_normalized(gd_get_basis(t->mover).z);
+        printf("anim: frame %d at %.2f %.2f %.2f facing %.2f %.2f %.2f\n", t->frame, (double)at.x,
+               (double)at.y, (double)at.z, (double)facing.x, (double)facing.y, (double)facing.z);
         fflush(stdout);
     }
     if (t->frame == 20) {
@@ -672,20 +678,18 @@ typedef struct {
 /* The same as tools/grid_reference.gd does in Godot with its own physics. */
 static void grid_test_update(Node *self, GridTest *t, float dt)
 {
-    float velocity[3];
+    GdVec3 velocity;
 
     (void)self;
     if (t->frame == 480) {
-        printf("grid: walker at %.1f %.1f %.1f\n", (double)t->walker->local.m[9],
-               (double)t->walker->local.m[10], (double)t->walker->local.m[11]);
+        const GdVec3 at = gd_get_position(t->walker);
+        printf("grid: walker at %.1f %.1f %.1f\n", (double)at.x, (double)at.y, (double)at.z);
         fflush(stdout);
     }
     t->frame++;
     t->fall -= 9.8f * dt;
-    velocity[0] = 3.0f;
-    velocity[1] = t->fall;
-    velocity[2] = 0.0f;
-    rr_body_move_and_slide(t->walker, velocity, dt);
+    velocity = gd_v3(3.0f, t->fall, 0.0f);
+    gd_move_and_slide(t->walker, &velocity, dt);
     if (rr_body_is_on_floor(t->walker)) {
         t->fall = 0.0f;
     }
@@ -716,14 +720,13 @@ static void cast_test_update(Node *self, CastTest *t, float dt)
         return;
     }
     for (i = 0; i < 5; i++) {
-        const Node *hit = rr_raycast_get_collider(casts[i]);
-        float       normal[3];
-        rr_raycast_get_collision_normal(casts[i], normal);
+        const Node  *hit = gd_get_collider(casts[i]);
+        const GdVec3 normal = gd_get_collision_normal(casts[i]);
         /* The sum with 0 turns a negative zero into a plain one. */
         printf("cast: %s hits %s at %.1f to %.1f normal %.1f %.1f %.1f\n", casts[i]->name,
                hit != NULL ? hit->name : "nothing", (double)rr_shapecast_get_safe_fraction(casts[i]),
-               (double)rr_shapecast_get_unsafe_fraction(casts[i]), (double)(normal[0] + 0.0f),
-               (double)(normal[1] + 0.0f), (double)(normal[2] + 0.0f));
+               (double)rr_shapecast_get_unsafe_fraction(casts[i]), (double)(normal.x + 0.0f),
+               (double)(normal.y + 0.0f), (double)(normal.z + 0.0f));
     }
     fflush(stdout);
 }
@@ -754,22 +757,21 @@ typedef struct {
 static void concave_test_update(Node *self, ConcaveTest *t, float dt)
 {
     /* From the middle of the bowl to its wall: (1, 0, 0) turned 30 degrees around Y. */
-    static const float out[3] = { 0.8660254f, 0.0f, -0.5f };
-    float              velocity[3];
-    int                i;
+    static const GdVec3 out = { 0.8660254f, 0.0f, -0.5f };
+    GdVec3              velocity;
+    int                 i;
 
     (void)self;
     if (t->frame == 3) {
         Node *const rays[9] = { t->down0,     t->down1,     t->down2,         t->down3,        t->wall_front,
                                 t->wall_back, t->wall_back_hit, t->fence_back, t->fence_back_hit };
         for (i = 0; i < 9; i++) {
-            float point[3] = { 0.0f, 0.0f, 0.0f }, normal[3] = { 0.0f, 0.0f, 0.0f };
-            if (rr_raycast_is_colliding(rays[i])) {
-                rr_raycast_get_collision_point(rays[i], point);
-                rr_raycast_get_collision_normal(rays[i], normal);
+            if (gd_is_colliding(rays[i])) {
+                const GdVec3 point = gd_get_collision_point(rays[i]);
+                const GdVec3 normal = gd_get_collision_normal(rays[i]);
                 printf("concave: %s hits at %.2f %.2f %.2f normal %.2f %.2f %.2f\n", rays[i]->name,
-                       (double)(point[0] + 0.0f), (double)(point[1] + 0.0f), (double)(point[2] + 0.0f),
-                       (double)(normal[0] + 0.0f), (double)(normal[1] + 0.0f), (double)(normal[2] + 0.0f));
+                       (double)(point.x + 0.0f), (double)(point.y + 0.0f), (double)(point.z + 0.0f),
+                       (double)(normal.x + 0.0f), (double)(normal.y + 0.0f), (double)(normal.z + 0.0f));
             } else {
                 printf("concave: %s hits nothing\n", rays[i]->name);
             }
@@ -777,20 +779,18 @@ static void concave_test_update(Node *self, ConcaveTest *t, float dt)
         fflush(stdout);
     }
     if (t->frame == 480) {
-        const float *w = t->walker->local.m, *b = t->ball->local.m;
-        printf("concave: walker at %.1f %.1f %.1f\n", (double)(w[9] + 0.0f), (double)(w[10] + 0.0f),
-               (double)(w[11] + 0.0f));
-        printf("concave: ball at %.1f %.1f %.1f\n", (double)(b[9] + 0.0f), (double)(b[10] + 0.0f),
-               (double)(b[11] + 0.0f));
+        const GdVec3 w = gd_get_position(t->walker), b = gd_get_position(t->ball);
+        printf("concave: walker at %.1f %.1f %.1f\n", (double)(w.x + 0.0f), (double)(w.y + 0.0f),
+               (double)(w.z + 0.0f));
+        printf("concave: ball at %.1f %.1f %.1f\n", (double)(b.x + 0.0f), (double)(b.y + 0.0f),
+               (double)(b.z + 0.0f));
         fflush(stdout);
     }
     t->frame++;
     t->fall -= 9.8f * dt;
-    for (i = 0; i < 3; i++) {
-        velocity[i] = out[i] * 2.0f;
-    }
-    velocity[1] = t->fall;
-    rr_body_move_and_slide(t->walker, velocity, dt);
+    velocity   = gd_v3_scale(out, 2.0f);
+    velocity.y = t->fall;
+    gd_move_and_slide(t->walker, &velocity, dt);
     if (rr_body_is_on_floor(t->walker)) {
         t->fall = 0.0f;
     }
@@ -833,52 +833,48 @@ typedef struct {
 } SkinTest;
 
 /* Where the vertex of a posed mesh is that is nearest to `probe` in the mesh at rest. */
-static void skin_test_vertex(const RRPkgMesh *rest, const RRPkgMesh *posed, const float *probe, float *out)
+static GdVec3 skin_test_vertex(const RRPkgMesh *rest, const RRPkgMesh *posed, GdVec3 probe)
 {
     const uint32_t position = rr_vertex_position_offset(rr_plat_id());
+    GdVec3         out = GD_V3_ZERO;
     float          best = 1.0e30f;
     uint32_t       s, v;
-    int            a;
 
     for (s = 0; s < rest->surface_count; s++) {
         const uint8_t *from = (const uint8_t *)rr_surface_verts(rest, &rest->surfaces[s]) + position;
         const uint8_t *to = (const uint8_t *)rr_surface_verts(posed, &posed->surfaces[s]) + position;
         for (v = 0; v < rest->surfaces[s].vertex_count; v++, from += RR_VERTEX_SIZE, to += RR_VERTEX_SIZE) {
             const float *p = (const float *)(const void *)from, *q = (const float *)(const void *)to;
-            float        d = 0.0f;
-            for (a = 0; a < 3; a++) {
-                d += (p[a] - probe[a]) * (p[a] - probe[a]);
-            }
+            const float  d = gd_v3_distance_squared_to(gd_v3(p[0], p[1], p[2]), probe);
             if (d < best) {
                 best = d;
-                for (a = 0; a < 3; a++) {
-                    out[a] = q[a];
-                }
+                out  = gd_v3(q[0], q[1], q[2]);
             }
         }
     }
+    return out;
 }
 
 /* The same line tools/skin_reference.gd works out from the pose of Godot's skeleton. */
 static void skin_test_update(Node *self, SkinTest *t, float dt)
 {
-    static const float probes[2][3] = { { 0.3f, 2.0f, 0.0f }, { 0.3f, 1.0f, 0.0f } };
-    const RRPkgMesh   *rest = rr_package_mesh(self->scene->pkg, ((const RRPkgMeshNode *)t->tube->data)->mesh);
-    const RRPkgMesh   *posed = rr_skin_mesh(self->scene, t->tube);
-    float              at[2][3];
-    int                i;
+    static const GdVec3 probes[2] = { { 0.3f, 2.0f, 0.0f }, { 0.3f, 1.0f, 0.0f } };
+    const RRPkgMesh    *rest = rr_package_mesh(self->scene->pkg, ((const RRPkgMeshNode *)t->tube->data)->mesh);
+    const RRPkgMesh    *posed = rr_skin_mesh(self->scene, t->tube);
+    GdVec3              at[2];
+    int                 i;
 
     (void)dt;
     if (++t->frame != 80 || posed == NULL) {
         return;
     }
     for (i = 0; i < 2; i++) {
-        skin_test_vertex(rest, posed, probes[i], at[i]);
+        at[i] = skin_test_vertex(rest, posed, probes[i]);
     }
     /* The sum with 0 turns a negative zero into a plain one. */
-    printf("skin: %.2f %.2f %.2f %.2f %.2f %.2f\n", (double)(at[0][0] + 0.0f), (double)(at[0][1] + 0.0f),
-           (double)(at[0][2] + 0.0f), (double)(at[1][0] + 0.0f), (double)(at[1][1] + 0.0f),
-           (double)(at[1][2] + 0.0f));
+    printf("skin: %.2f %.2f %.2f %.2f %.2f %.2f\n", (double)(at[0].x + 0.0f), (double)(at[0].y + 0.0f),
+           (double)(at[0].z + 0.0f), (double)(at[1].x + 0.0f), (double)(at[1].y + 0.0f),
+           (double)(at[1].z + 0.0f));
     fflush(stdout);
 }
 
@@ -911,59 +907,59 @@ static void rigid2d_check(Rigid2DTest *t, bool ok, const char *what)
     }
 }
 
-static bool rigid2d_at(const Node *node, float x, float y)
+static bool rigid2d_at(Node *node, float x, float y)
 {
-    return fabsf(node->local.m[9] - x) < 2.0f && fabsf(node->local.m[10] - y) < 1.5f;
+    const GdVec2 at = gd_get_position_2d(node);
+    return fabsf(at.x - x) < 2.0f && fabsf(at.y - y) < 1.5f;
 }
 
 /* The same as tools/rigid2d_reference.gd does in Godot. */
 static void rigid2d_test_update(Node *self, Rigid2DTest *t, float dt)
 {
-    float v[3];
+    const GdVec3 v = gd_get_linear_velocity(t->ball);
 
     (void)self;
     (void)dt;
-    rr_rigid_body_get_linear_velocity(t->ball, v);
-    t->ball_fell = t->ball_fell || v[1] > 100.0f;
-    t->ball_rose = t->ball_rose || (t->ball_fell && v[1] < -50.0f);
+    t->ball_fell = t->ball_fell || v.y > 100.0f;
+    t->ball_rose = t->ball_rose || (t->ball_fell && v.y < -50.0f);
     if (t->frame == 30) {
-        const float push[3] = { -40.0f, 0.0f, 0.0f };
-        rr_rigid_body_apply_impulse(t->slider, push);
-        rr_rigid_body_get_linear_velocity(t->slider, v);
-        t->pushed = v[0];
+        gd_apply_central_impulse(t->slider, gd_v3(-40.0f, 0.0f, 0.0f));
+        t->pushed = gd_get_linear_velocity(t->slider).x;
     }
     if (t->frame == 300) {
-        const float *box = t->box->local.m;
+        const GdVec2 box = gd_get_position_2d(t->box);
         /* How far the box is from lying on one of its four sides, in degrees. */
-        const float  turned = fmodf(fabsf(atan2f(box[1], box[0])) * 57.29578f + 45.0f, 90.0f) - 45.0f;
-        float        normal[3] = { 0.0f, 0.0f, 0.0f };
+        const float  turned = fmodf(fabsf(gd_get_rotation_2d(t->box)) * 57.29578f + 45.0f, 90.0f) - 45.0f;
+        GdVec3       normal = GD_V3_ZERO;
 
-        if (rr_rigid_body_get_contact_count(t->box) > 0) {
-            rr_rigid_body_get_contact_normal(t->box, 0, normal);
+        if (gd_get_contact_count(t->box) > 0) {
+            normal = gd_get_contact_local_normal(t->box, 0);
         }
-        rigid2d_check(t, rigid2d_at(t->box, box[9], 374.0f) && fabsf(turned) < 2.0f,
+        rigid2d_check(t, rigid2d_at(t->box, box.x, 374.0f) && fabsf(turned) < 2.0f,
                       "a box dropped at an angle comes to lie flat on the floor");
-        rigid2d_check(t, normal[1] < -0.9f, "a body that monitors its contacts is told of the floor below it");
+        rigid2d_check(t, normal.y < -0.9f, "a body that monitors its contacts is told of the floor below it");
         rigid2d_check(t,
                       rigid2d_at(t->stack_a, 200.0f, 374.0f) && rigid2d_at(t->stack_b, 200.0f, 342.0f) &&
                           rigid2d_at(t->stack_c, 200.0f, 310.0f),
                       "three boxes stack");
         rigid2d_check(t, t->ball_rose && rigid2d_at(t->ball, 300.0f, 374.0f), "a ball bounces and comes to rest");
-        rigid2d_check(t, t->ghost->local.m[10] > 600.0f, "a body whose mask misses the floor falls through it");
+        rigid2d_check(t, gd_get_position_2d(t->ghost).y > 600.0f,
+                      "a body whose mask misses the floor falls through it");
         rigid2d_check(t, rigid2d_at(t->riser, 480.0f, 279.0f), "up through a one-way shape and down onto it");
         rigid2d_check(t, fabsf(t->pushed + 20.0f) < 0.5f, "an impulse of 40 gives a mass of 2 a speed of 20");
         rigid2d_check(t,
-                      t->slider->local.m[9] < 550.0f && t->slider->local.m[9] > 450.0f &&
-                          t->slider->local.m[1] == 0.0f,
+                      gd_get_position_2d(t->slider).x < 550.0f && gd_get_position_2d(t->slider).x > 450.0f &&
+                          gd_get_basis(t->slider).x.y == 0.0f,
                       "a pushed body slides without friction and, locked, does not turn");
         rigid2d_check(t, rigid2d_at(t->tile_box, 835.0f, 352.0f), "a body lands on solid tiles");
         rigid2d_check(t, rigid2d_at(t->tile_riser, 763.0f, 244.0f), "up through one-way tiles and down onto them");
         printf("rigid2d: box %.0f turned %.0f stack %.0f %.0f %.0f ball %.0f ghost %s riser %.0f slider %.0f tiles "
                "%.0f %.0f\n",
-               (double)box[10], (double)turned, (double)t->stack_a->local.m[10], (double)t->stack_b->local.m[10],
-               (double)t->stack_c->local.m[10], (double)t->ball->local.m[10],
-               t->ghost->local.m[10] > 600.0f ? "fell" : "held", (double)t->riser->local.m[10],
-               (double)t->slider->local.m[9], (double)t->tile_box->local.m[10], (double)t->tile_riser->local.m[10]);
+               (double)box.y, (double)turned, (double)gd_get_position_2d(t->stack_a).y,
+               (double)gd_get_position_2d(t->stack_b).y, (double)gd_get_position_2d(t->stack_c).y,
+               (double)gd_get_position_2d(t->ball).y, gd_get_position_2d(t->ghost).y > 600.0f ? "fell" : "held",
+               (double)gd_get_position_2d(t->riser).y, (double)gd_get_position_2d(t->slider).x,
+               (double)gd_get_position_2d(t->tile_box).y, (double)gd_get_position_2d(t->tile_riser).y);
         if (t->failed == 0) {
             printf("rigid2d: ok\n");
         }

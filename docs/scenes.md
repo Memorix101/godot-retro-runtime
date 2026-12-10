@@ -141,7 +141,7 @@ same name plus `_max`, the number of instances that can exist at the same time.
 ```c
 Node *bullet = rr_instantiate(ship->bullet_scene); /* NULL if all 4 are in use */
 if (bullet != NULL) {
-    bullet->local.m[9] = x; /* place it */
+    gd_set_position_2d(bullet, gd_v2(x, y)); /* place it */
 }
 ...
 rr_queue_free(bullet); /* out of the tree at the end of the frame, free for reuse */

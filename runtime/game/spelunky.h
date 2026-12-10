@@ -4,7 +4,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#include "../core/rr_scene.h"
+#include "../core/gd_api.h"
 #include "spelunky_sprites.h"
 
 #define SP_TILE_SIZE      16
