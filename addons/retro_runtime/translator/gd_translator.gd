@@ -4,7 +4,7 @@
 ## variables, a C function per GDScript function, and the registration block of a
 ## component (rr_component.h) under the script's class_name, or its file name in
 ## PascalCase. runtime/game/gen/translated.c registers them all, translated.txt lists them
-## (see manifest.gd). The C builds on gd_rt.h, which has Godot's value types and the node
+## (see manifest.gd). The C builds on runtime/core/gd_api.h, which has Godot's value types and the node
 ## properties as functions.
 ##
 ## There is no Variant at run time: every value has a type that is known when translating.
@@ -46,10 +46,12 @@ const PARTICLES: Array[String] = ["GPUParticles3D", "CPUParticles3D", "GPUPartic
 const PROPS := {
 	"position": [["Node3D"], "Vector3", "gd_get_position", "gd_set_position"],
 	"rotation": [["Node3D"], "Vector3", "gd_get_rotation", "gd_set_rotation"],
+	"rotation_degrees": [["Node3D"], "Vector3", "gd_get_rotation_degrees", "gd_set_rotation_degrees"],
 	"scale": [["Node3D"], "Vector3", "gd_get_scale", "gd_set_scale"],
 	"basis": [["Node3D"], "Basis", "gd_get_basis", "gd_set_basis"],
 	"transform": [["Node3D"], "Transform3D", "gd_get_transform", "gd_set_transform"],
 	"global_position": [["Node3D"], "Vector3", "gd_get_global_position", "gd_set_global_position"],
+	"global_rotation": [["Node3D"], "Vector3", "gd_get_global_rotation", "gd_set_global_rotation"],
 	"global_basis": [["Node3D"], "Basis", "gd_get_global_basis", "gd_set_global_basis"],
 	"global_transform": [["Node3D"], "Transform3D", "gd_get_global_transform", "gd_set_global_transform"],
 	"visible": [["Node3D"], "bool", "gd_get_visible", "gd_set_visible"],
@@ -68,6 +70,23 @@ const METHODS := {
 	"rotate_y": [["Node3D"], ["float"], "void", "gd_rotate(%s, gd_v3(0.0f, 1.0f, 0.0f), %s)"],
 	"rotate_z": [["Node3D"], ["float"], "void", "gd_rotate(%s, gd_v3(0.0f, 0.0f, 1.0f), %s)"],
 	"rotate": [["Node3D"], ["Vector3", "float"], "void", "gd_rotate(%s, %s, %s)"],
+	"rotate_object_local": [["Node3D"], ["Vector3", "float"], "void", "gd_rotate_object_local(%s, %s, %s)"],
+	"global_rotate": [["Node3D"], ["Vector3", "float"], "void", "gd_global_rotate(%s, %s, %s)"],
+	"look_at": [["Node3D"], ["Vector3"], "void", "gd_look_at(%s, %s, GD_V3_UP)"],
+	"translate": [["Node3D"], ["Vector3"], "void", "gd_translate(%s, %s)"],
+	"translate_object_local": [["Node3D"], ["Vector3"], "void", "gd_translate_object_local(%s, %s)"],
+	"global_translate": [["Node3D"], ["Vector3"], "void", "gd_global_translate(%s, %s)"],
+	"to_local": [["Node3D"], ["Vector3"], "Vector3", "gd_to_local(%s, %s)"],
+	"to_global": [["Node3D"], ["Vector3"], "Vector3", "gd_to_global(%s, %s)"],
+	"orthonormalize": [["Node3D"], [], "void", "gd_orthonormalize(%s)"],
+	"set_identity": [["Node3D"], [], "void", "gd_set_identity(%s)"],
+	"show": [["Node3D"], [], "void", "gd_show(%s)"],
+	"hide": [["Node3D"], [], "void", "gd_hide(%s)"],
+	"is_visible_in_tree": [["Node3D"], [], "bool", "gd_is_visible_in_tree(%s)"],
+	"apply_central_impulse": [["RigidBody3D"], ["Vector3"], "void", "gd_apply_central_impulse(%s, %s)"],
+	"apply_impulse": [["RigidBody3D"], ["Vector3", "Vector3"], "void", "gd_apply_impulse(%s, %s, %s)"],
+	"force_raycast_update": [["RayCast3D"], [], "void", "gd_force_raycast_update(%s)"],
+	"restart": [PARTICLES, [], "void", "gd_restart(%s)"],
 	"get_transform": [["Node3D"], [], "Transform3D", "gd_get_transform(%s)"],
 	"get_global_transform": [["Node3D"], [], "Transform3D", "gd_get_global_transform(%s)"],
 	"is_colliding": [["RayCast3D"], [], "bool", "gd_is_colliding(%s)"],
@@ -500,7 +519,7 @@ func _header(s: Dictionary, consts: PackedStringArray) -> String:
 	h.append("#ifndef " + guard)
 	h.append("#define " + guard)
 	h.append("")
-	h.append("#include \"gd_rt.h\"")
+	h.append("#include \"../../core/gd_api.h\"")
 	h.append("")
 	h.append("typedef struct {")
 	for mname: String in s.member_order:
@@ -1424,6 +1443,41 @@ func _call_value(base: Dictionary, name: String, args: Array, line: int) -> Dict
 			return _x("gd_v3_lerp(%s, %s, %s)" % [base.c, _convert(a[0], "Vector3", line), _convert(a[1], "float", line)], "Vector3")
 		"Vector3.move_toward/2":
 			return _x("gd_v3_move_toward(%s, %s, %s)" % [base.c, _convert(a[0], "Vector3", line), _convert(a[1], "float", line)], "Vector3")
+		"Vector3.distance_squared_to/1", "Vector3.angle_to/1":
+			return _x("gd_v3_%s(%s, %s)" % [name, base.c, _convert(a[0], "Vector3", line)], "float")
+		"Vector3.direction_to/1", "Vector3.slide/1", "Vector3.bounce/1", "Vector3.reflect/1", "Vector3.project/1", "Vector3.min/1", "Vector3.max/1":
+			return _x("gd_v3_%s(%s, %s)" % [name, base.c, _convert(a[0], "Vector3", line)], "Vector3")
+		"Vector3.sign/0", "Vector3.floor/0", "Vector3.ceil/0", "Vector3.round/0":
+			return _x("gd_v3_%s(%s)" % [name, base.c], "Vector3")
+		"Vector3.is_zero_approx/0": return _x("gd_v3_is_zero_approx(%s)" % base.c, "bool")
+		"Vector3.is_equal_approx/1":
+			return _x("gd_v3_is_equal_approx(%s, %s)" % [base.c, _convert(a[0], "Vector3", line)], "bool")
+		"Vector3.limit_length/1":
+			return _x("gd_v3_limit_length(%s, %s)" % [base.c, _convert(a[0], "float", line)], "Vector3")
+		"Vector3.signed_angle_to/2":
+			return _x("gd_v3_signed_angle_to(%s, %s, %s)" % [base.c, _convert(a[0], "Vector3", line), _convert(a[1], "Vector3", line)], "float")
+		"Vector3.clamp/2":
+			return _x("gd_v3_clamp(%s, %s, %s)" % [base.c, _convert(a[0], "Vector3", line), _convert(a[1], "Vector3", line)], "Vector3")
+		"Vector3.rotated/2":
+			return _x("gd_v3_rotated(%s, %s, %s)" % [base.c, _convert(a[0], "Vector3", line), _convert(a[1], "float", line)], "Vector3")
+		"Vector3.slerp/2":
+			return _x("gd_v3_slerp(%s, %s, %s)" % [base.c, _convert(a[0], "Vector3", line), _convert(a[1], "float", line)], "Vector3")
+		"Basis.transposed/0": return _x("gd_basis_transposed(%s)" % base.c, "Basis")
+		"Basis.determinant/0": return _x("gd_basis_determinant(%s)" % base.c, "float")
+		"Basis.scaled/1": return _x("gd_basis_scaled(%s, %s)" % [base.c, _convert(a[0], "Vector3", line)], "Basis")
+		"Basis.rotated/2":
+			return _x("gd_basis_rotated(%s, %s, %s)" % [base.c, _convert(a[0], "Vector3", line), _convert(a[1], "float", line)], "Basis")
+		"Basis.slerp/2":
+			return _x("gd_basis_slerp(%s, %s, %s)" % [base.c, _convert(a[0], "Basis", line), _convert(a[1], "float", line)], "Basis")
+		"Transform3D.inverse/0": return _x("gd_xform_inverse(%s)" % base.c, "Transform3D")
+		"Transform3D.translated/1", "Transform3D.translated_local/1", "Transform3D.scaled/1", "Transform3D.scaled_local/1":
+			return _x("gd_xform_%s(%s, %s)" % [name, base.c, _convert(a[0], "Vector3", line)], "Transform3D")
+		"Transform3D.rotated/2", "Transform3D.rotated_local/2":
+			return _x("gd_xform_%s(%s, %s, %s)" % [name, base.c, _convert(a[0], "Vector3", line), _convert(a[1], "float", line)], "Transform3D")
+		"Transform3D.looking_at/1":
+			return _x("gd_xform_looking_at(%s, %s, GD_V3_UP, false)" % [base.c, _convert(a[0], "Vector3", line)], "Transform3D")
+		"Transform3D.looking_at/2":
+			return _x("gd_xform_looking_at(%s, %s, %s, false)" % [base.c, _convert(a[0], "Vector3", line), _convert(a[1], "Vector3", line)], "Transform3D")
 		"Basis.orthonormalized/0": return _x("gd_basis_orthonormalized(%s)" % base.c, "Basis")
 		"Basis.inverse/0": return _x("gd_basis_inverse(%s)" % base.c, "Basis")
 		"Basis.get_scale/0": return _x("gd_basis_get_scale(%s)" % base.c, "Vector3")
@@ -1526,8 +1580,29 @@ func _call_global(name: String, args: Array, line: int) -> Dictionary:
 			return _x("gd_fposmod(%s, %s)" % [f.call(0), f.call(1)], "float")
 		"posmod/2":
 			return _x("gd_posmod(%s, %s)" % [_convert(a[0], "int", line), _convert(a[1], "int", line)], "int")
-		"deg_to_rad/1", "rad_to_deg/1":
+		"deg_to_rad/1", "rad_to_deg/1", "db_to_linear/1", "linear_to_db/1":
 			return _x("gd_%s(%s)" % [name, f.call(0)], "float")
+		"wrapf/3", "smoothstep/3", "rotate_toward/3":
+			return _x("gd_%s(%s, %s, %s)" % [name, f.call(0), f.call(1), f.call(2)], "float")
+		"wrapi/3":
+			return _x("gd_wrapi(%s, %s, %s)" % [_convert(a[0], "int", line), _convert(a[1], "int", line),
+					_convert(a[2], "int", line)], "int")
+		"wrap/3":
+			if all_int:
+				return _x("gd_wrapi(%s, %s, %s)" % [a[0].c, a[1].c, a[2].c], "int")
+			return _x("gd_wrapf(%s, %s, %s)" % [f.call(0), f.call(1), f.call(2)], "float")
+		"snappedf/2", "pingpong/2", "angle_difference/2", "randf_range/2":
+			return _x("gd_%s(%s, %s)" % [name, f.call(0), f.call(1)], "float")
+		"is_equal_approx/2":
+			return _x("gd_is_equal_approx(%s, %s)" % [f.call(0), f.call(1)], "bool")
+		"is_zero_approx/1":
+			return _x("gd_is_zero_approx(%s)" % f.call(0), "bool")
+		"randf/0":
+			return _x("gd_randf()", "float")
+		"randi_range/2":
+			return _x("gd_randi_range(%s, %s)" % [_convert(a[0], "int", line), _convert(a[1], "int", line)], "int")
+		"randomize/0":
+			return _x("gd_randomize()", "void")
 	_error(line, "%s() with %d arguments is not supported" % [name, a.size()])
 	return _bad()
 

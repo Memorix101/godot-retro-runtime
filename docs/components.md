@@ -5,7 +5,9 @@ placeholder script in `components/` that declares the same exported fields and s
 handler shells under the same class name. What a component can call is in
 `runtime/core/rr_scene.h`: tags, `rr_emit`, input actions, `rr_change_scene`, `rr_quit`,
 label text, sound playback, animations (`rr_anim_play`) and particle systems
-(`rr_particles_restart`).
+(`rr_particles_restart`). Vectors, transforms and the properties and methods of Node3D and
+Node2D (`gd_look_at`, `gd_set_position`, `gd_lerp_angle`, ...) are in
+`runtime/core/gd_api.h`, under Godot's own names: see [godot-api.md](godot-api.md).
 
 The placeholder need not be written by hand. Register the component in C, build the PC
 runtime, then **Project > Tools > Generate Missing Placeholder Scripts** (or

@@ -41,7 +41,9 @@ A new script with a `class_name` is known to Godot's command line only after an 
 | `<name>.h`, `<name>.c` | the component of one script, named after its `class_name`, or after the file name in PascalCase (`view.gd` becomes `View`) |
 | `translated.c` | `gen_register_components()`, which registers them; `game.c` calls it |
 | `translated.txt` | the list of translated scripts and their components, a tab between them |
-| `gd_rt.h`, `gd_rt.c` | written by hand: Godot's value types and functions in C, which the translated code uses |
+
+The translated code builds on `runtime/core/gd_api.h`, Godot's value types and functions in
+C, which hand written components use as well ([godot-api.md](godot-api.md)).
 
 The generated files are part of the repository, so the consoles build without Godot. They
 are not edited by hand: the script is changed and translated again. A script that is
@@ -98,24 +100,39 @@ place and a node in another.
 - Godot's functions `abs`, `sign`, `clamp`, `min`, `max`, `lerp`, `lerp_angle`,
   `inverse_lerp`, `remap`, `move_toward`, `sqrt`, `sin`, `cos`, `tan`, `asin`, `acos`,
   `atan`, `atan2`, `pow`, `exp`, `log`, `floor`, `ceil`, `round`, `fmod`, `fposmod`,
-  `posmod`, `deg_to_rad`, `rad_to_deg`, their typed variants (`absf`, `clampi`, ...),
-  and `float()`, `int()`, `bool()`.
+  `posmod`, `wrap`, `smoothstep`, `snappedf`, `pingpong`, `angle_difference`,
+  `rotate_toward`, `is_equal_approx`, `is_zero_approx`, `deg_to_rad`, `rad_to_deg`,
+  `db_to_linear`, `linear_to_db`, `randf`, `randf_range`, `randi_range`, `randomize`, their
+  typed variants (`absf`, `clampi`, ...), and `float()`, `int()`, `bool()`.
 - `Vector3`: `x`, `y`, `z`, `dot`, `cross`, `length`, `length_squared`, `normalized`,
-  `lerp`, `move_toward`, `distance_to`, `abs`, and the constants (`Vector3.UP`, ...).
-  `Basis`: `x`, `y`, `z`, `orthonormalized`, `inverse`, `get_scale`, `get_euler`.
-  `Transform3D`: `basis`, `origin`, `interpolate_with`, `orthonormalized`,
-  `affine_inverse`. Products of bases and transforms with vectors and each other.
+  `lerp`, `slerp`, `move_toward`, `distance_to`, `distance_squared_to`, `direction_to`,
+  `angle_to`, `signed_angle_to`, `limit_length`, `clamp`, `min`, `max`, `slide`, `bounce`,
+  `reflect`, `project`, `rotated`, `abs`, `sign`, `floor`, `ceil`, `round`,
+  `is_equal_approx`, `is_zero_approx`, and the constants (`Vector3.UP`, ...).
+  `Basis`: `x`, `y`, `z`, `orthonormalized`, `inverse`, `transposed`, `determinant`,
+  `rotated`, `scaled`, `slerp`, `get_scale`, `get_euler`.
+  `Transform3D`: `basis`, `origin`, `interpolate_with`, `orthonormalized`, `inverse`,
+  `affine_inverse`, `looking_at`, `translated`, `translated_local`, `rotated`,
+  `rotated_local`, `scaled`, `scaled_local`. Products of bases and transforms with vectors
+  and each other.
 - `Input.get_axis`, `is_action_pressed`, `is_action_just_pressed`,
   `get_action_strength`, with the action named by a string written out.
-- Node3D: `position`, `rotation`, `scale`, `basis`, `transform`, `global_position`,
-  `global_basis`, `global_transform`, `visible`, `rotate_x`/`_y`/`_z`, `rotate`,
-  `get_transform`, `get_global_transform`.
-- RigidBody3D: `linear_velocity`, `angular_velocity`. RayCast3D: `is_colliding`,
-  `get_collision_normal`, `get_collision_point`. AudioStreamPlayer (also 2D and 3D):
-  `volume_db`, `pitch_scale`, `playing`, `play`, `stop`. Particles: `emitting` (set only).
+- Node3D: `position`, `rotation`, `rotation_degrees`, `scale`, `basis`, `transform`,
+  `global_position`, `global_rotation`, `global_basis`, `global_transform`, `visible`,
+  `show`, `hide`, `is_visible_in_tree`, `look_at` (with the target alone),
+  `rotate_x`/`_y`/`_z`, `rotate`, `rotate_object_local`, `global_rotate`, `translate`,
+  `translate_object_local`, `global_translate`, `to_local`, `to_global`, `orthonormalize`,
+  `set_identity`, `get_transform`, `get_global_transform`.
+- RigidBody3D: `linear_velocity`, `angular_velocity`, `apply_central_impulse`,
+  `apply_impulse` (with the position). RayCast3D: `is_colliding`, `get_collision_normal`,
+  `get_collision_point`, `force_raycast_update`. AudioStreamPlayer (also 2D and 3D):
+  `volume_db`, `pitch_scale`, `playing`, `play`, `stop`. Particles: `emitting` (set only),
+  `restart`.
 
-The tables `PROPS` and `METHODS` in `gd_translator.gd` and the functions in `gd_rt.h`
-are where more of Godot's API goes.
+The tables `PROPS` and `METHODS` in `gd_translator.gd` and the functions in
+`runtime/core/gd_api.h` are where more of Godot's API goes. What was added last (from
+`rotation_degrees` and `look_at` on, and the functions from `wrap` on) is in `gd_api.h`
+and compared with Godot there, but no translated script of the repository uses it yet.
 
 Not supported: a script that extends another script, strings other than action names
 and node paths, arrays and dictionaries, `match`, `await`, signals emitted by the script,

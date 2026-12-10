@@ -26,40 +26,13 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "../core/rr_scene.h"
-
-#define DEG2RAD 0.017453292f
-
-static float clampf_(float v, float lo, float hi)
-{
-    return v < lo ? lo : (v > hi ? hi : v);
-}
-
-static float lerpf_(float a, float b, float t)
-{
-    return a + (b - a) * clampf_(t, 0.0f, 1.0f);
-}
+#include "../core/gd_api.h"
 
 static void show(Node *node, bool visible)
 {
     if (node != NULL) {
-        if (visible) {
-            node->flags |= RR_NODE_FLAG_VISIBLE;
-        } else {
-            node->flags &= (uint8_t)~RR_NODE_FLAG_VISIBLE;
-        }
+        gd_set_visible(node, visible);
     }
-}
-
-/* Visible itself and all its parents, as Godot's is_visible_in_tree(). */
-static bool visible_in_tree(const Node *node)
-{
-    for (; node != NULL; node = node->parent) {
-        if (!(node->flags & RR_NODE_FLAG_VISIBLE)) {
-            return false;
-        }
-    }
-    return true;
 }
 
 static void set_text(Node *label, const char *text)
@@ -76,45 +49,29 @@ static void play(Node *player)
     }
 }
 
-/* Sets the basis of a matrix from Unity's Euler angles (degrees; Z, then X, then Y),
- * converted to Godot's axes: Unity's Z is negated, which turns the rotations about X and
- * Y around. `scale` is kept on every axis. */
-static void set_unity_euler(float *m, float pitch, float yaw, float roll, const float *scale)
+/* Unity's Euler angles (degrees) as the `rotation_degrees` of Godot: Unity's Z axis is
+ * Godot's -Z, which turns the rotations about X and Y around. Both turn in the order Y, X,
+ * Z. */
+static GdVec3 unity_euler(float pitch, float yaw, float roll)
 {
-    const float a = -yaw * DEG2RAD, b = -pitch * DEG2RAD, c = roll * DEG2RAD;
-    const float sa = sinf(a), ca = cosf(a), sb = sinf(b), cb = cosf(b), sc = sinf(c), cc = cosf(c);
-    /* R = Ry(a) * Rx(b) * Rz(c); m holds the columns. */
-    const float r[9] = {
-        ca * cc + sa * sb * sc, cb * sc, -sa * cc + ca * sb * sc, /* X column */
-        -ca * sc + sa * sb * cc, cb * cc, sa * sc + ca * sb * cc, /* Y column */
-        sa * cb, -sb, ca * cb,                                    /* Z column */
-    };
-    int i;
-    for (i = 0; i < 9; i++) {
-        m[i] = r[i] * scale[i / 3];
-    }
+    return gd_v3(-pitch, -yaw, roll);
 }
 
-/* The length of the three basis columns: the scale of a matrix. */
-static void get_scale(const float *m, float *scale)
+/* The angle about Y of the way a node looks, along its -Z. */
+static float heading(GdBasis basis)
 {
-    int i;
-    for (i = 0; i < 3; i++) {
-        scale[i] = sqrtf(m[i * 3] * m[i * 3] + m[i * 3 + 1] * m[i * 3 + 1] + m[i * 3 + 2] * m[i * 3 + 2]);
-    }
+    return atan2f(basis.z.x, basis.z.z);
 }
 
 /* Restarts every particle system of a burst: the node itself and its children. The node
  * is put at `at` first. */
-static void fire_burst(Node *burst, const float *at)
+static void fire_burst(Node *burst, GdVec3 at)
 {
     Node *child = NULL;
     if (burst == NULL) {
         return;
     }
-    burst->local.m[9]  = at[0];
-    burst->local.m[10] = at[1];
-    burst->local.m[11] = at[2];
+    gd_set_position(burst, at);
     /* The children's world places follow at the end of the frame; the particles start
      * from there. */
     if (burst->type == RR_NODE_PARTICLES) {
@@ -174,86 +131,30 @@ typedef struct {
     float orbit_speed;      /* exported: degrees per second around the world's origin */
     bool  follow;           /* exported: follow the target from the start */
 
-    float home[3]; /* where the circling starts */
-    float yaw;     /* degrees, Godot's rotation about Y */
+    GdVec3 home; /* where the circling starts */
+    float  yaw;  /* radians, Godot's rotation about Y */
 } AirplaneCamera;
 
 static void airplane_camera_ready(Node *self, AirplaneCamera *c)
 {
-    int i;
-    for (i = 0; i < 3; i++) {
-        c->home[i] = self->local.m[9 + i];
-    }
-    /* The camera looks along its -Z. */
-    c->yaw = atan2f(self->local.m[6], self->local.m[8]) / DEG2RAD;
-}
-
-/* Turns the camera to look at a point, with Y up. */
-static void look_at(Node *self, const float *at)
-{
-    float *m = self->local.m;
-    float  z[3] = { m[9] - at[0], m[10] - at[1], m[11] - at[2] }; /* backwards */
-    float  x[3], y[3], len;
-
-    len = sqrtf(z[0] * z[0] + z[1] * z[1] + z[2] * z[2]);
-    if (len < 0.0001f) {
-        return;
-    }
-    z[0] /= len; z[1] /= len; z[2] /= len;
-    /* x = up x z */
-    x[0] = z[2]; x[1] = 0.0f; x[2] = -z[0];
-    len = sqrtf(x[0] * x[0] + x[2] * x[2]);
-    if (len < 0.0001f) {
-        return;
-    }
-    x[0] /= len; x[2] /= len;
-    /* y = z x x */
-    y[0] = z[1] * x[2] - z[2] * x[1];
-    y[1] = z[2] * x[0] - z[0] * x[2];
-    y[2] = z[0] * x[1] - z[1] * x[0];
-    m[0] = x[0]; m[1] = x[1]; m[2] = x[2];
-    m[3] = y[0]; m[4] = y[1]; m[5] = y[2];
-    m[6] = z[0]; m[7] = z[1]; m[8] = z[2];
-}
-
-static float lerp_angle(float a, float b, float t)
-{
-    float d = fmodf(b - a, 360.0f);
-    if (d > 180.0f) {
-        d -= 360.0f;
-    } else if (d < -180.0f) {
-        d += 360.0f;
-    }
-    return a + d * clampf_(t, 0.0f, 1.0f);
+    c->home = gd_get_position(self);
+    c->yaw  = heading(gd_get_basis(self));
 }
 
 static void airplane_camera_update(Node *self, AirplaneCamera *c, float dt)
 {
-    float *m = self->local.m;
-
     if (c->follow && c->target != NULL) {
         /* Unity's SmoothFollow: behind the target's heading, at a height that lags. */
-        const float *t = c->target->world.m;
-        /* The plane flies along its -Z; its heading is the angle of that on the ground. */
-        const float wanted = atan2f(t[6], t[8]) / DEG2RAD;
-        const float h      = lerpf_(m[10], t[10] + c->height, c->height_damping * dt);
-        const float target_pos[3] = { t[9], t[10], t[11] };
-        c->yaw = lerp_angle(c->yaw, wanted, c->rotation_damping * dt);
-        m[9]  = t[9] + sinf(c->yaw * DEG2RAD) * c->distance;
-        m[10] = h;
-        m[11] = t[11] + cosf(c->yaw * DEG2RAD) * c->distance;
-        look_at(self, target_pos);
+        const GdTransform target = gd_get_global_transform(c->target);
+        const float       height = gd_lerpf(gd_get_position(self).y, target.origin.y + c->height,
+                                            gd_clampf(c->height_damping * dt, 0.0f, 1.0f));
+        c->yaw = gd_lerp_angle(c->yaw, heading(target.basis), gd_clampf(c->rotation_damping * dt, 0.0f, 1.0f));
+        gd_set_position(self, gd_v3(target.origin.x + sinf(c->yaw) * c->distance, height,
+                                    target.origin.z + cosf(c->yaw) * c->distance));
+        gd_look_at(self, target.origin, GD_V3_UP);
     } else {
         /* Around the world's origin, about Y: position and orientation together. */
-        const float a = -c->orbit_speed * DEG2RAD * dt;
-        const float s = sinf(a), co = cosf(a);
-        int         col;
-        for (col = 0; col < 4; col++) {
-            float *v = &m[col * 3];
-            const float x = v[0], z = v[2];
-            v[0] = co * x + s * z;
-            v[2] = -s * x + co * z;
-        }
+        gd_set_transform(self, gd_xform_rotated(gd_get_transform(self), GD_V3_UP, -gd_deg_to_rad(c->orbit_speed) * dt));
     }
 }
 
@@ -263,9 +164,7 @@ static void airplane_camera_orbit(Node *camera)
     AirplaneCamera *c = camera != NULL ? (AirplaneCamera *)rr_node_component(camera, "AirplaneCamera") : NULL;
     if (c != NULL) {
         c->follow = false;
-        camera->local.m[9]  = c->home[0];
-        camera->local.m[10] = c->home[1];
-        camera->local.m[11] = c->home[2];
+        gd_set_position(camera, c->home);
     }
 }
 
@@ -330,8 +229,7 @@ typedef struct {
     bool  crashed, over;
     float count_left;
     int   last_count;
-    float yaw, pitch, roll, roll_back;
-    float scale[3];
+    float yaw, pitch, roll, roll_back; /* degrees, as in Unity */
     float speed;
     float boost;
     bool  boost_ok, boost_was_down;
@@ -350,9 +248,8 @@ static void airplane_player_ready(Node *self, AirplanePlayer *p)
     p->act_slower = rr_action(self->scene, "throttle_down");
     p->act_boost  = rr_action(self->scene, "boost");
     p->act_fire   = rr_action(self->scene, "fire");
-    get_scale(self->local.m, p->scale);
     /* The heading the plane starts with; Unity's yaw counts the other way round. */
-    p->yaw        = -atan2f(self->local.m[6], self->local.m[8]) / DEG2RAD;
+    p->yaw        = -gd_rad_to_deg(heading(gd_get_basis(self)));
     p->speed      = p->min_speed;
     p->count_left = p->countdown;
     p->last_count = -1;
@@ -374,14 +271,13 @@ static void airplane_player_game_over(Node *self, AirplanePlayer *p)
 
 static void airplane_player_crash(Node *self, AirplanePlayer *p)
 {
-    const float at[3] = { self->world.m[9], self->world.m[10], self->world.m[11] };
     if (p->crashed || p->over) {
         return;
     }
     p->crashed    = true;
     p->crash_time = 0.0f;
     show(p->model, false);
-    fire_burst(p->crash_burst, at);
+    fire_burst(p->crash_burst, gd_get_global_position(self));
     if (p->engine_sound != NULL) {
         rr_audio_stop(p->engine_sound);
     }
@@ -390,10 +286,9 @@ static void airplane_player_crash(Node *self, AirplanePlayer *p)
 
 static void airplane_player_collect(AirplanePlayer *p, Node *owner, Collectable *c)
 {
-    const float at[3] = { owner->world.m[9], owner->world.m[10], owner->world.m[11] };
     p->time_left += c->extend_time;
     play(c->sound);
-    fire_burst(c->burst, at);
+    fire_burst(c->burst, gd_get_global_position(owner));
     rr_queue_free(owner);
 }
 
@@ -467,7 +362,7 @@ static void airplane_player_boost(AirplanePlayer *p, float dt)
     if (p->boost <= 0.0f) {
         p->boost_ok = false;
     }
-    p->boost = clampf_(p->boost, 0.0f, 100.0f);
+    p->boost = gd_clampf(p->boost, 0.0f, 100.0f);
     if (p->boost_bar != NULL) {
         p->boost_bar->value = p->boost;
     }
@@ -488,7 +383,7 @@ static void airplane_player_boost(AirplanePlayer *p, float dt)
     if (down && p->boost_ok && !p->blocked) {
         p->speed += 100.0f * dt;
         p->boost -= 30.0f * dt;
-        p->speed = clampf_(p->speed, p->min_speed, p->boost_speed);
+        p->speed = gd_clampf(p->speed, p->min_speed, p->boost_speed);
     } else {
         if (p->boost_was_down && p->boost_ok && !p->blocked) {
             /* Letting go spends what is left. */
@@ -505,7 +400,7 @@ static void airplane_player_boost(AirplanePlayer *p, float dt)
         if (p->speed > p->max_speed + 1.0f) {
             p->speed -= 100.0f * dt;
         } else {
-            p->speed = clampf_(p->speed, p->min_speed, p->max_speed);
+            p->speed = gd_clampf(p->speed, p->min_speed, p->max_speed);
         }
     }
     p->boost_was_down = down;
@@ -519,40 +414,34 @@ static void airplane_player_boost(AirplanePlayer *p, float dt)
 
 static void airplane_player_steer(Node *self, AirplanePlayer *p, float dt)
 {
-    float *m = self->local.m;
-    int    i;
-
     if (!p->blocked && rr_action_down(p->act_right)) {
         p->roll_back = 0.0f;
-        p->roll      = clampf_(p->roll - p->roll_speed * dt, -p->max_roll, p->max_roll);
+        p->roll      = gd_clampf(p->roll - p->roll_speed * dt, -p->max_roll, p->max_roll);
         p->yaw += p->turn_speed * dt;
     } else if (!p->blocked && rr_action_down(p->act_left)) {
         p->roll_back = 0.0f;
-        p->roll      = clampf_(p->roll + p->roll_speed * dt, -p->max_roll, p->max_roll);
+        p->roll      = gd_clampf(p->roll + p->roll_speed * dt, -p->max_roll, p->max_roll);
         p->yaw -= p->turn_speed * dt;
     } else {
         /* Levels out, slowly at first. */
         p->roll_back += dt / 5.0f;
-        p->roll = lerpf_(p->roll, 0.0f, p->roll_back);
+        p->roll = gd_lerpf(p->roll, 0.0f, gd_clampf(p->roll_back, 0.0f, 1.0f));
     }
     /* As in the prototype, "up" on the stick puts the nose down, like a plane's stick. */
     if (!p->blocked && rr_action_down(p->act_down)) {
-        p->pitch = clampf_(p->pitch + p->pitch_speed * dt, -p->max_pitch, p->max_pitch);
+        p->pitch = gd_clampf(p->pitch + p->pitch_speed * dt, -p->max_pitch, p->max_pitch);
     } else if (!p->blocked && rr_action_down(p->act_up)) {
-        p->pitch = clampf_(p->pitch - p->pitch_speed * dt, -p->max_pitch, p->max_pitch);
+        p->pitch = gd_clampf(p->pitch - p->pitch_speed * dt, -p->max_pitch, p->max_pitch);
     }
-    set_unity_euler(m, p->pitch, p->yaw, p->roll, p->scale);
+    gd_set_rotation_degrees(self, unity_euler(p->pitch, p->yaw, p->roll));
     /* Forward is the plane's -Z. */
-    for (i = 0; i < 3; i++) {
-        m[9 + i] -= m[6 + i] / p->scale[2] * p->speed * dt;
-    }
+    gd_set_position(self, gd_v3_sub(gd_get_position(self),
+                                    gd_v3_scale(gd_v3_normalized(gd_get_basis(self).z), p->speed * dt)));
 }
 
 static void airplane_player_fire(Node *self, AirplanePlayer *p)
 {
-    Node       *bullet;
-    const float one[3] = { 1.0f, 1.0f, 1.0f };
-    int         i;
+    Node *bullet;
 
     if (p->blocked || !rr_action_pressed(p->act_fire)) {
         return;
@@ -562,15 +451,13 @@ static void airplane_player_fire(Node *self, AirplanePlayer *p)
         return;
     }
     play(p->fire_sound);
-    set_unity_euler(bullet->local.m, p->pitch, p->yaw, p->roll, one);
-    for (i = 0; i < 3; i++) {
-        bullet->local.m[9 + i] = p->bullet_spawn != NULL ? p->bullet_spawn->world.m[9 + i] : self->world.m[9 + i];
-    }
+    gd_set_rotation_degrees(bullet, unity_euler(p->pitch, p->yaw, p->roll));
+    gd_set_position(bullet, gd_get_global_position(p->bullet_spawn != NULL ? p->bullet_spawn : self));
 }
 
 static void airplane_player_update(Node *self, AirplanePlayer *p, float dt)
 {
-    if (!visible_in_tree(self)) {
+    if (!gd_is_visible_in_tree(self)) {
         return; /* the title screen: the game has not begun */
     }
     if (!p->started) {
@@ -586,7 +473,7 @@ static void airplane_player_update(Node *self, AirplanePlayer *p, float dt)
         airplane_player_fire(self, p);
         airplane_player_steer(self, p, dt);
         if (p->engine_sound != NULL) {
-            rr_audio_set_pitch_scale(p->engine_sound, clampf_(p->speed / p->min_speed * 0.3f, 0.1f, 4.0f));
+            rr_audio_set_pitch_scale(p->engine_sound, gd_clampf(p->speed / p->min_speed * 0.3f, 0.1f, 4.0f));
         }
     } else {
         p->crash_time += dt;
@@ -606,7 +493,7 @@ static void airplane_player_on_area(Node *self, AirplanePlayer *p, Node *area)
     Node        *owner = NULL;
     Collectable *c;
 
-    if (area == NULL || !p->started || p->crashed || !visible_in_tree(area)) {
+    if (area == NULL || !p->started || p->crashed || !gd_is_visible_in_tree(area)) {
         return;
     }
     if (rr_node_has_tag(area, "world")) {
@@ -622,7 +509,7 @@ static void airplane_player_on_area(Node *self, AirplanePlayer *p, Node *area)
 /* Connected to `body_entered`: anything solid crashes the plane. */
 static void airplane_player_on_body(Node *self, AirplanePlayer *p, Node *body)
 {
-    if (body != NULL && p->started && visible_in_tree(body)) {
+    if (body != NULL && p->started && gd_is_visible_in_tree(body)) {
         airplane_player_crash(self, p);
     }
 }
@@ -633,7 +520,7 @@ static void airplane_player_on_shot(Node *self, AirplanePlayer *p, Node *hit)
     Node        *owner = NULL;
     Collectable *c     = find_collectable(hit, &owner);
     (void)self;
-    if (c != NULL && c->destroyable && !p->blocked && visible_in_tree(owner)) {
+    if (c != NULL && c->destroyable && !p->blocked && gd_is_visible_in_tree(owner)) {
         airplane_player_collect(p, owner, c);
     }
 }
@@ -694,9 +581,6 @@ static void airplane_bullet_ready(Node *self, AirplaneBullet *b)
 
 static void airplane_bullet_update(Node *self, AirplaneBullet *b, float dt)
 {
-    float *m = self->local.m;
-    int    i;
-
     b->age += dt;
     if (b->age > b->lifetime) {
         rr_queue_free(self);
@@ -715,9 +599,7 @@ static void airplane_bullet_update(Node *self, AirplaneBullet *b, float dt)
             return;
         }
     }
-    for (i = 0; i < 3; i++) {
-        m[9 + i] -= m[6 + i] * b->speed * dt;
-    }
+    gd_translate(self, gd_v3(0.0f, 0.0f, -b->speed * dt));
 }
 
 COMPONENT_BEGIN(AirplaneBullet, "AirplaneBullet")
@@ -973,6 +855,8 @@ static void jukebox_play_next(Jukebox *j)
     if (j->count == 0) {
         return;
     }
+    /* rand(), as the other components of the highway game, which has a Jukebox too: its
+     * test drives a recorded run and counts on the numbers coming in the same order. */
     next = (int)((uint32_t)rand() % (uint32_t)j->count);
     if (j->count > 1 && next == j->current) {
         next = (next + 1) % j->count;
@@ -1001,7 +885,7 @@ static void jukebox_play_next(Jukebox *j)
 
 static void jukebox_update(Node *self, Jukebox *j, float dt)
 {
-    if (!visible_in_tree(self)) {
+    if (!gd_is_visible_in_tree(self)) {
         return; /* plays once the game has begun */
     }
     if (!j->started || (j->can_skip && rr_action_pressed(j->act_next)) ||

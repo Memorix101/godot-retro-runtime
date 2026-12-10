@@ -57,6 +57,7 @@ included.
 | [docs/components.md](docs/components.md) | writing a C component and its placeholder script |
 | [docs/translator.md](docs/translator.md) | translating a GDScript component to C: what it takes, what it writes |
 | [docs/terrain.md](docs/terrain.md) | ground with hills: the `HeightTerrain` editor helper |
+| [docs/godot-api.md](docs/godot-api.md) | Godot's API in C: vectors, transforms and node methods under their own names, for components |
 | [docs/demos.md](docs/demos.md) | the demos in this repository and their controls |
 | [docs/dreamcast-backend.md](docs/dreamcast-backend.md) | how the PVR backend works and what was measured |
 | [docs/psp-backend.md](docs/psp-backend.md) | how the PSP backend works: the screen size, clipping, sound, and what was checked |

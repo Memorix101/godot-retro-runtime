@@ -67,6 +67,7 @@ HEADERS  := $(wildcard runtime/core/*.h runtime/game/*.h runtime/game/gen/*.h ru
 
 RUNTIME := $(BUILD)/pc/retro$(EXE)
 RPKDUMP := $(BUILD)/tools/rpkdump$(EXE)
+GDAPITEST := $(BUILD)/tools/gd_api_test$(EXE)
 
 EXPORT  = $(GODOT) --headless --path . --script res://addons/retro_runtime/export_cli.gd --
 ADDON  := $(wildcard addons/retro_runtime/*.gd addons/retro_runtime/bakers/*.gd addons/retro_runtime/translator/*.gd)
@@ -76,7 +77,7 @@ EXPORT_DEPS := $(ADDON) $(wildcard components/*.gd components/tests/*.gd scenes/
 
 .PHONY: all raylib packages dist test run clean
 
-all: $(RUNTIME) $(RPKDUMP)
+all: $(RUNTIME) $(RPKDUMP) $(GDAPITEST)
 
 # Box2D, the engine behind RigidBody2D, is built once into a library of its own: it is C17,
 # has its own warnings, and does not change. Its SIMD paths are off, as on the consoles,
@@ -117,6 +118,12 @@ $(RPKDUMP): tools/rpkdump.c runtime/core/rr_package.c runtime/core/rr_dump.c \
 	$(CC) $(CFLAGS) -o $@ tools/rpkdump.c runtime/core/rr_package.c runtime/core/rr_dump.c \
 	    runtime/platform/rr_file_stdio.c
 
+# The maths of gd_api.h without the rest of the runtime: `make test` compares what it gives
+# with what Godot gives.
+$(GDAPITEST): tools/gd_api_test.c runtime/core/gd_math.c $(HEADERS)
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -o $@ tools/gd_api_test.c runtime/core/gd_math.c -lm
+
 # --- packages ---------------------------------------------------------------------------
 # Scenes that use images or sounds can only be loaded after Godot has imported them.
 
@@ -149,7 +156,8 @@ run: $(RUNTIME) $(BUILD)/pkg/pc/.exported
 #    bodies hitting the right things, and a scene that
 #    checks runtime features by itself (rays, paths, ...) must report ok. The controls that
 #    take input are driven by a scripted input and must emit their signals in order.
-# 5. Game flow with scripted input: on the first racer's track the car reaches the
+# 5. Godot's maths in C (runtime/core/gd_api.h) must give what Godot gives.
+# 6. Game flow with scripted input: on the first racer's track the car reaches the
 #    finish trigger and the menu comes back; then the same for the 2D test scene, and
 #    the Quit button ends the program. In the 2D test scene the ship shoots all targets
 #    with instanced bullets, more of them than the pool holds at a time. Both platformer
@@ -268,6 +276,13 @@ test: all $(BUILD)/pkg/pc/.exported
 	    test "$$(grep '^skin:' $(T)/skin.log | tr -d '\r' | sed 's/-0\.00/0.00/g')" = \
 	         "$$(grep '^skin:' $(T)/skin_godot.log | tr -d '\r' | sed 's/-0\.00/0.00/g')" || \
 	    { echo "FAIL: the runtime and Godot disagree:"; cat $(T)/skin.log $(T)/skin_godot.log; exit 1; }
+	@echo "== gd_api.h: vectors, quaternions, bases and transforms give what Godot gives"
+	$(GODOT) --headless --path . --script res://tools/gd_api_reference.gd > $(T)/gd_api_godot.log
+	$(GDAPITEST) > $(T)/gd_api.log
+	@test "$$(grep -c '^gdapi:' $(T)/gd_api.log)" = 91 && \
+	    test "$$(grep '^gdapi:' $(T)/gd_api.log | tr -d '\r' | sed 's/-0\.000/0.000/g')" = \
+	         "$$(grep '^gdapi:' $(T)/gd_api_godot.log | tr -d '\r' | sed 's/-0\.000/0.000/g')" || \
+	    { echo "FAIL: the runtime and Godot disagree:"; diff $(T)/gd_api.log $(T)/gd_api_godot.log; exit 1; }
 	@echo "== placeholders: every C component has a script, and what the runtime prints is GDScript"
 	$(GODOT) --headless --path . --script res://addons/retro_runtime/placeholders_cli.gd -- --check > $(T)/placeholders.log 2>&1 || \
 	    { echo "FAIL:"; cat $(T)/placeholders.log; exit 1; }
