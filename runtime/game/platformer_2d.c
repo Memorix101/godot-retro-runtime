@@ -2,7 +2,7 @@
  * Placeholder script: components/platform_player_2d.gd.
  *
  * The player is a CharacterBody2D and the ground is made of StaticBody2D nodes; the
- * runtime's rr_body_move_and_slide() keeps the two apart. Coins, hazards and the goal
+ * runtime's move_and_slide() keeps the two apart. Coins, hazards and the goal
  * are Area2D nodes in the groups "coin", "hazard" and "goal"; the player's own hitbox
  * area reports them through its `area_entered` signal. The view follows through a
  * Camera2D below the player, and the pictures are an AnimatedSprite2D with the
@@ -33,7 +33,7 @@ static void show_coins(PlatformPlayer2D *p)
 {
     if (p->coin_label != NULL) {
         snprintf(p->coin_text, sizeof(p->coin_text), "COINS %d/%d", p->coins, p->coin_total);
-        rr_node_set_text(p->coin_label, p->coin_text);
+        gd_set_text(p->coin_label, p->coin_text);
     }
 }
 
@@ -41,12 +41,12 @@ static void platform_player_2d_ready(Node *self, PlatformPlayer2D *p)
 {
     Node *n = NULL;
 
-    p->act_left   = rr_action(self->scene, "move_left");
-    p->act_right  = rr_action(self->scene, "move_right");
-    p->act_jump   = rr_action(self->scene, "jump");
-    p->act_cancel = rr_action(self->scene, "ui_cancel");
+    p->act_left   = gd_input_action(self->scene, "move_left");
+    p->act_right  = gd_input_action(self->scene, "move_right");
+    p->act_jump   = gd_input_action(self->scene, "jump");
+    p->act_cancel = gd_input_action(self->scene, "ui_cancel");
     p->start      = gd_get_position_2d(self);
-    while ((n = rr_scene_find_tagged(self->scene, "coin", n)) != NULL) {
+    while ((n = gd_next_node_in_group(self->scene, "coin", n)) != NULL) {
         p->coin_total++;
     }
     show_coins(p);
@@ -55,10 +55,10 @@ static void platform_player_2d_ready(Node *self, PlatformPlayer2D *p)
 static void platform_player_2d_update(Node *self, PlatformPlayer2D *p, float dt)
 {
     const float move = gd_input_get_axis(p->act_left, p->act_right);
-    const bool  on_ground = rr_body_is_on_floor(self);
+    const bool  on_ground = gd_is_on_floor(self);
 
-    if (rr_action_pressed(p->act_cancel)) {
-        rr_change_scene(p->menu_scene);
+    if (gd_input_is_action_just_pressed(p->act_cancel)) {
+        gd_change_scene(p->menu_scene);
         return;
     }
     if (p->hit_hazard || gd_get_position_2d(self).y > p->fall_limit) {
@@ -70,9 +70,9 @@ static void platform_player_2d_update(Node *self, PlatformPlayer2D *p, float dt)
 
     /* Y points down the screen. Letting go of the button cuts a jump short. */
     p->velocity.x = move * p->run_speed;
-    if (on_ground && rr_action_pressed(p->act_jump)) {
+    if (on_ground && gd_input_is_action_just_pressed(p->act_jump)) {
         p->velocity.y = -p->jump_speed;
-    } else if (p->velocity.y < -0.4f * p->jump_speed && !rr_action_down(p->act_jump)) {
+    } else if (p->velocity.y < -0.4f * p->jump_speed && !gd_input_is_action_pressed(p->act_jump)) {
         p->velocity.y = -0.4f * p->jump_speed;
     }
     p->velocity.y += p->gravity * dt;
@@ -80,9 +80,9 @@ static void platform_player_2d_update(Node *self, PlatformPlayer2D *p, float dt)
 
     if (p->sprite != NULL) {
         if (move != 0.0f) {
-            rr_sprite_set_flip_h(p->sprite, move > 0.0f);
+            gd_set_flip_h(p->sprite, move > 0.0f);
         }
-        rr_sprite_play(p->sprite, !rr_body_is_on_floor(self) ? "jump" : (move != 0.0f ? "walk" : "idle"));
+        gd_sprite_play(p->sprite, !gd_is_on_floor(self) ? "jump" : (move != 0.0f ? "walk" : "idle"));
     }
 }
 
@@ -93,17 +93,17 @@ static void platform_player_2d_on_area(Node *self, PlatformPlayer2D *p, Node *ar
     if (area == NULL || !gd_get_visible(area)) {
         return; /* a coin that was collected before */
     }
-    if (rr_node_has_tag(area, "coin")) {
+    if (gd_is_in_group(area, "coin")) {
         gd_hide(area);
         p->coins++;
         show_coins(p);
         if (p->coin_sound != NULL) {
-            rr_audio_play(p->coin_sound);
+            gd_play(p->coin_sound);
         }
-    } else if (rr_node_has_tag(area, "hazard")) {
+    } else if (gd_is_in_group(area, "hazard")) {
         p->hit_hazard = true;
-    } else if (rr_node_has_tag(area, "goal")) {
-        rr_change_scene(p->menu_scene);
+    } else if (gd_is_in_group(area, "goal")) {
+        gd_change_scene(p->menu_scene);
     }
 }
 

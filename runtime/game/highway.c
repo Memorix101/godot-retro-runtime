@@ -69,14 +69,14 @@ static void show(Node *node, bool visible)
 static void set_text(Node *label, const char *text)
 {
     if (label != NULL) {
-        rr_node_set_text(label, text);
+        gd_set_text(label, text);
     }
 }
 
 static void play(Node *player)
 {
     if (player != NULL) {
-        rr_audio_play(player);
+        gd_play(player);
     }
 }
 
@@ -163,7 +163,7 @@ static Vehicle *vehicle_of(Node *node)
         return NULL;
     }
     for (i = 0; i < 3; i++) {
-        Vehicle *v = (Vehicle *)rr_node_component(node, VEHICLE_TYPES[i]);
+        Vehicle *v = (Vehicle *)gd_component_or_null(node, VEHICLE_TYPES[i]);
         if (v != NULL) {
             return v;
         }
@@ -245,7 +245,7 @@ static LaneScan scan_lane(const Vehicle *self, Node *self_node, float lane_x, bo
     LaneScan s = { 1.0e9f, 0.0f, 1.0e9f, 1.0e9f, 1.0e9f, false, 1.0e9f };
     Node    *n = NULL;
 
-    while ((n = rr_scene_find_tagged(self_node->scene, "vehicle", n)) != NULL) {
+    while ((n = gd_next_node_in_group(self_node->scene, "vehicle", n)) != NULL) {
         const Vehicle *v = vehicle_of(n);
         if (v != NULL && (include_player || !v->is_player)) {
             scan_one(self, self_node, n, lane_x, range, &s);
@@ -264,7 +264,7 @@ static bool safe_to_enter(const LaneScan *s, float min_gap_ahead)
 static bool place_is_free(RRScene *scene, float x, float along, float clearance)
 {
     Node *n = NULL;
-    while ((n = rr_scene_find_tagged(scene, "vehicle", n)) != NULL) {
+    while ((n = gd_next_node_in_group(scene, "vehicle", n)) != NULL) {
         const Vehicle *v = vehicle_of(n);
         if (v != NULL && v->placed && fabsf(x_of(n) - x) < v->half_width + 1.5f &&
             fabsf(along_of(n) - along) < v->half_length + clearance) {
@@ -402,7 +402,7 @@ static Node *spawn_wreck(Node *look, const Vehicle *v, float hop)
     if (v->wreck_kind < 0 || v->wreck_kind >= WRECK_KINDS || g_wrecks[v->wreck_kind] == NULL) {
         return NULL;
     }
-    w = rr_instantiate(g_wrecks[v->wreck_kind]);
+    w = gd_instantiate(g_wrecks[v->wreck_kind]);
     if (w == NULL) {
         return NULL;
     }
@@ -487,16 +487,16 @@ static void highway_wreck_ready(Node *self, HighwayWreck *w)
     w->age = 0.0f;
     if (w->burst != NULL) {
         if (w->burst->type == RR_NODE_PARTICLES) {
-            rr_particles_restart(w->burst);
+            gd_restart(w->burst);
         }
-        while ((child = rr_node_child(w->burst, child)) != NULL) {
+        while ((child = gd_next_child(w->burst, child)) != NULL) {
             if (child->type == RR_NODE_PARTICLES) {
-                rr_particles_restart(child);
+                gd_restart(child);
             }
         }
     }
     if (w->sound != NULL) {
-        rr_audio_play(w->sound);
+        gd_play(w->sound);
     }
 }
 
@@ -505,7 +505,7 @@ static void highway_wreck_update(Node *self, HighwayWreck *w, float dt)
     w->age += dt;
     /* The height at the end of the last frame, as in highway_wreck_shove. */
     if (w->age > w->lifetime || self->world.m[10] < RIDE_HEIGHT - 60.0f) {
-        rr_queue_free(self);
+        gd_queue_free(self);
         return;
     }
     highway_wreck_shove(self, w);
@@ -558,9 +558,9 @@ static void chase_camera_update(Node *self, ChaseCamera *c, float dt)
 
 static void camera_shake(RRScene *scene, float amount)
 {
-    Node *n = rr_scene_find_tagged(scene, "main_camera", NULL);
+    Node *n = gd_next_node_in_group(scene, "main_camera", NULL);
     if (n != NULL) {
-        ChaseCamera *c = (ChaseCamera *)rr_node_component(n, "ChaseCamera");
+        ChaseCamera *c = (ChaseCamera *)gd_component_or_null(n, "ChaseCamera");
         if (c != NULL && amount > c->shake) {
             c->shake = amount;
         }
@@ -619,11 +619,11 @@ typedef struct {
 
 static HighwayPlayer *player_of(RRScene *scene, Node **node)
 {
-    Node *n = rr_scene_find_tagged(scene, "player", NULL);
+    Node *n = gd_next_node_in_group(scene, "player", NULL);
     if (node != NULL) {
         *node = n;
     }
-    return n != NULL ? (HighwayPlayer *)rr_node_component(n, "HighwayPlayer") : NULL;
+    return n != NULL ? (HighwayPlayer *)gd_component_or_null(n, "HighwayPlayer") : NULL;
 }
 
 static void player_lose_speed(HighwayPlayer *p, float amount)
@@ -657,12 +657,12 @@ static void player_crash(Node *self, HighwayPlayer *p)
     show(p->hud, false);
     play(p->crash_sound);
     if (p->engine_sound != NULL) {
-        rr_audio_stop(p->engine_sound);
+        gd_stop(p->engine_sound);
     }
     if (p->boost_sound != NULL) {
-        rr_audio_stop(p->boost_sound);
+        gd_stop(p->boost_sound);
     }
-    rr_input_vibrate(1.0f, 1.0f, 0.4f);
+    gd_input_start_joy_vibration(1.0f, 1.0f, 0.4f);
     camera_shake(self->scene, 1.0f);
 }
 
@@ -674,7 +674,7 @@ static void player_rival_contact(Node *self, HighwayPlayer *p, float push_x, flo
     }
     p->shove.x += push_x;
     player_lose_speed(p, speed_loss);
-    rr_input_vibrate(strength * 0.5f, strength, 0.2f);
+    gd_input_start_joy_vibration(strength * 0.5f, strength, 0.2f);
     camera_shake(self->scene, strength * 0.6f);
 }
 
@@ -688,13 +688,13 @@ static void player_takedown(HighwayPlayer *p, int score)
 
 static void highway_player_ready(Node *self, HighwayPlayer *p)
 {
-    p->act_left   = rr_action(self->scene, "steer_left");
-    p->act_right  = rr_action(self->scene, "steer_right");
-    p->act_gas    = rr_action(self->scene, "accelerate");
-    p->act_brake  = rr_action(self->scene, "brake");
-    p->act_boost  = rr_action(self->scene, "boost");
-    p->act_start  = rr_action(self->scene, "start");
-    p->act_cancel = rr_action(self->scene, "ui_cancel");
+    p->act_left   = gd_input_action(self->scene, "steer_left");
+    p->act_right  = gd_input_action(self->scene, "steer_right");
+    p->act_gas    = gd_input_action(self->scene, "accelerate");
+    p->act_brake  = gd_input_action(self->scene, "brake");
+    p->act_boost  = gd_input_action(self->scene, "boost");
+    p->act_start  = gd_input_action(self->scene, "start");
+    p->act_cancel = gd_input_action(self->scene, "ui_cancel");
     if (p->turn == NULL) {
         p->turn = self;
     }
@@ -716,9 +716,9 @@ static void highway_player_ready(Node *self, HighwayPlayer *p)
  * speed while the gas is held, and back towards 0 when it is not, faster when braking. */
 static void player_drive(HighwayPlayer *p, float dt)
 {
-    const bool gas   = rr_action_down(p->act_gas);
-    const bool brake = rr_action_down(p->act_brake);
-    const bool boost = rr_action_down(p->act_boost);
+    const bool gas   = gd_input_is_action_pressed(p->act_gas);
+    const bool brake = gd_input_is_action_pressed(p->act_brake);
+    const bool boost = gd_input_is_action_pressed(p->act_boost);
     float      turn;
 
     if (gas) {
@@ -755,7 +755,7 @@ static void player_drive(HighwayPlayer *p, float dt)
         p->boost       = fmaxf(0.0f, p->boost - 0.2f * dt);
     } else {
         if (p->boosting && p->boost_sound != NULL) {
-            rr_audio_stop(p->boost_sound);
+            gd_stop(p->boost_sound);
         }
         p->boosting    = false;
         p->current_max = p->max_speed;
@@ -764,10 +764,10 @@ static void player_drive(HighwayPlayer *p, float dt)
     /* Turning: up to turn_rate degrees per second, slower below 50 (Unity turned by the
      * speed up to 50, one degree per unit). */
     turn = fminf(p->v.speed, 50.0f) / 50.0f * p->turn_rate * dt;
-    if (rr_action_down(p->act_right)) {
+    if (gd_input_is_action_pressed(p->act_right)) {
         p->v.yaw += turn;
     }
-    if (rr_action_down(p->act_left)) {
+    if (gd_input_is_action_pressed(p->act_left)) {
         p->v.yaw -= turn;
     }
 }
@@ -792,7 +792,7 @@ static void player_rail(Node *self, HighwayPlayer *p, bool impact, float dt)
         }
         player_lose_speed(p, p->v.speed * p->wall_speed_loss * into * into);
         p->shove.x = n * (2.0f + p->v.speed * into * 0.15f);
-        rr_input_vibrate(0.3f + into * 0.5f, 0.3f + into * 0.7f, 0.2f);
+        gd_input_start_joy_vibration(0.3f + into * 0.5f, 0.3f + into * 0.7f, 0.2f);
         camera_shake(self->scene, 0.2f + into * 0.5f);
     } else {
         player_lose_speed(p, 8.0f * dt);
@@ -831,7 +831,7 @@ static void player_respawn(Node *self, HighwayPlayer *p)
     }
     if (p->wreck_node != NULL) {
         if (!(p->wreck_node->flags & RR_NODE_FLAG_FREE)) {
-            rr_queue_free(p->wreck_node);
+            gd_queue_free(p->wreck_node);
         }
         p->wreck_node = NULL;
     }
@@ -859,14 +859,14 @@ static void highway_player_update(Node *self, HighwayPlayer *p, float dt)
     GdVec3 velocity, at;
 
     g_police.driving = false;
-    if (rr_action_pressed(p->act_cancel) && p->title_scene != NULL) {
-        rr_change_scene(p->title_scene);
+    if (gd_input_is_action_just_pressed(p->act_cancel) && p->title_scene != NULL) {
+        gd_change_scene(p->title_scene);
         return;
     }
     if (p->v.crashed) {
         if (p->lives <= 0) {
-            if (rr_action_pressed(p->act_start) && p->title_scene != NULL) {
-                rr_change_scene(p->title_scene);
+            if (gd_input_is_action_just_pressed(p->act_start) && p->title_scene != NULL) {
+                gd_change_scene(p->title_scene);
             }
             return;
         }
@@ -905,7 +905,7 @@ static void highway_player_update(Node *self, HighwayPlayer *p, float dt)
     g_police.half_length = p->v.half_length;
     g_police.velocity    = velocity;
     {
-        const bool wall = rr_body_is_on_wall(self);
+        const bool wall = gd_is_on_wall(self);
         if (wall && g_road.known) {
             player_rail(self, p, !p->on_wall, dt);
         }
@@ -914,7 +914,7 @@ static void highway_player_update(Node *self, HighwayPlayer *p, float dt)
     /* The lateral speed other cars see. */
     p->v.lateral = velocity.x;
     if (p->engine_sound != NULL) {
-        rr_audio_set_pitch_scale(p->engine_sound, gd_clampf(p->v.speed / 100.0f, 0.5f, 5.0f) * 2.0f);
+        gd_set_pitch_scale(p->engine_sound, gd_clampf(p->v.speed / 100.0f, 0.5f, 5.0f) * 2.0f);
     }
     player_show(p);
 }
@@ -922,7 +922,7 @@ static void highway_player_update(Node *self, HighwayPlayer *p, float dt)
 /* Connected to the `area_entered` signal of the Hitbox: traffic wrecks the car. */
 static void highway_player_on_hit(Node *self, HighwayPlayer *p, Node *area)
 {
-    if (area != NULL && !p->v.crashed && rr_node_has_tag(area, "traffic")) {
+    if (area != NULL && !p->v.crashed && gd_is_in_group(area, "traffic")) {
         Vehicle *v = vehicle_of(area);
         if (v != NULL && !v->crashed) {
             vehicle_collide(&p->v, v);
@@ -937,7 +937,7 @@ static void highway_player_on_near_miss(Node *self, HighwayPlayer *p, Node *area
 {
     Vehicle *v = vehicle_of(area);
     (void)self;
-    if (area != NULL && v != NULL && !p->v.crashed && !v->crashed && rr_node_has_tag(area, "traffic")) {
+    if (area != NULL && v != NULL && !p->v.crashed && !v->crashed && gd_is_in_group(area, "traffic")) {
         player_add_boost(p, 0.1f);
         p->score += 25;
         play(p->near_miss_sound);
@@ -1039,13 +1039,13 @@ static void highway_car_update(Node *self, HighwayCar *c, float dt)
             c->wreck.tried = true;
             /* A flying wreck takes the car's place, if one is free. */
             if (spawn_wreck(self, &c->v, 0.0f) != NULL) {
-                rr_queue_free(self);
+                gd_queue_free(self);
                 return;
             }
         }
         wreck_update(self, self, &c->v, &c->wreck, c->scale, dt);
         if (c->wreck.time > 5.0f) {
-            rr_queue_free(self);
+            gd_queue_free(self);
         }
         return;
     }
@@ -1269,11 +1269,11 @@ static void rival_takedown(Node *self, HighwayRival *r, int score)
     if (r->explosion != NULL) {
         show(r->explosion, true);
         if (r->explosion->type == RR_NODE_PARTICLES) {
-            rr_particles_restart(r->explosion);
+            gd_restart(r->explosion);
         }
-        while ((child = rr_node_child(r->explosion, child)) != NULL) {
+        while ((child = gd_next_child(r->explosion, child)) != NULL) {
             if (child->type == RR_NODE_PARTICLES) {
-                rr_particles_restart(child);
+                gd_restart(child);
             }
         }
     }
@@ -1466,13 +1466,13 @@ static void highway_rival_update(Node *self, HighwayRival *r, float dt)
             /* A flying wreck takes the rival's place, if one is free; thrown up when it
              * was taken down. */
             if (spawn_wreck(self, &r->v, r->taken_down ? 7.0f : 0.0f) != NULL) {
-                rr_queue_free(self);
+                gd_queue_free(self);
                 return;
             }
         }
         wreck_update(self, self, &r->v, &r->wreck, r->scale, dt);
         if (r->wreck.time > 5.0f) {
-            rr_queue_free(self);
+            gd_queue_free(self);
         }
         return;
     }
@@ -1494,7 +1494,7 @@ static void highway_rival_update(Node *self, HighwayRival *r, float dt)
         r->player_close = false;
     }
     if (dist > 250.0f) {
-        rr_queue_free(self);
+        gd_queue_free(self);
         return;
     }
     if (r->rivals_touching > 0) {
@@ -1547,7 +1547,7 @@ static void highway_rival_update(Node *self, HighwayRival *r, float dt)
                 /* The blue ones break at the first touch, with a jolt like a crash. */
                 play(p->impact_sound);
                 r->last_player_contact = r->time;
-                rr_input_vibrate(1.0f, 1.0f, 0.4f);
+                gd_input_start_joy_vibration(1.0f, 1.0f, 0.4f);
                 camera_shake(self->scene, 1.0f);
                 rival_takedown(self, r, 100);
             } else {
@@ -1570,7 +1570,7 @@ static void highway_rival_on_area(Node *self, HighwayRival *r, Node *area)
     if (area == NULL || !r->v.placed || r->v.crashed) {
         return;
     }
-    if (rr_node_has_tag(area, "traffic")) {
+    if (gd_is_in_group(area, "traffic")) {
         Vehicle *v = vehicle_of(area);
         if (v != NULL) {
             vehicle_collide(&r->v, v);
@@ -1586,7 +1586,7 @@ static void highway_rival_on_area(Node *self, HighwayRival *r, Node *area)
                 player_takedown(p, 500);
             }
         }
-    } else if (rr_node_has_tag(area, "rival")) {
+    } else if (gd_is_in_group(area, "rival")) {
         r->rivals_touching++;
     }
 }
@@ -1594,7 +1594,7 @@ static void highway_rival_on_area(Node *self, HighwayRival *r, Node *area)
 static void highway_rival_on_area_exit(Node *self, HighwayRival *r, Node *area)
 {
     (void)self;
-    if (area != NULL && rr_node_has_tag(area, "rival") && r->rivals_touching > 0) {
+    if (area != NULL && gd_is_in_group(area, "rival") && r->rivals_touching > 0) {
         r->rivals_touching--;
         r->rival_contact = 0.0f;
     }
@@ -1667,7 +1667,7 @@ static int segment_spawns(Node *segment, Node **out)
     Node *holder = NULL, *child = NULL;
     int   n = 0;
 
-    while ((holder = rr_node_child(segment, holder)) != NULL) {
+    while ((holder = gd_next_child(segment, holder)) != NULL) {
         if (strcmp(holder->name, "TrafficSpawn") == 0) {
             break;
         }
@@ -1675,7 +1675,7 @@ static int segment_spawns(Node *segment, Node **out)
     if (holder == NULL) {
         return 0;
     }
-    while ((child = rr_node_child(holder, child)) != NULL && n < MAX_SPAWNS) {
+    while ((child = gd_next_child(holder, child)) != NULL && n < MAX_SPAWNS) {
         out[n++] = child;
     }
     return n > 0 ? n - 1 : 0;
@@ -1712,7 +1712,7 @@ static void learn_road(Node *segment)
         return;
     }
     g_road.center = (g_road.lanes[0] + g_road.lanes[g_road.lane_count - 1]) * 0.5f;
-    while ((n = rr_scene_find_tagged(segment->scene, "guardrail", n)) != NULL) {
+    while ((n = gd_next_node_in_group(segment->scene, "guardrail", n)) != NULL) {
         const float x = gd_get_global_position(n).x;
         if (x < lo) {
             lo = x;
@@ -1734,7 +1734,7 @@ static Node *spawn_vehicle(const RRPackedScene *scene, Node *marker, float dir)
     if (!place_is_free(marker->scene, at.x, -at.z, 10.0f)) {
         return NULL;
     }
-    node = rr_instantiate(scene);
+    node = gd_instantiate(scene);
     if (node == NULL) {
         return NULL;
     }
@@ -1784,7 +1784,7 @@ static bool add_segment(HighwayRoad *road)
     if (road->count >= MAX_SEGMENTS) {
         return false;
     }
-    seg = rr_instantiate(road->road);
+    seg = gd_instantiate(road->road);
     if (seg == NULL) {
         return false;
     }
@@ -1828,7 +1828,7 @@ static void highway_road_update(Node *self, HighwayRoad *road, float dt)
         /* The world transforms of the new nodes are needed for the spawn markers. */
         for (i = 0; i < road->count; i++) {
             Node *child = NULL;
-            while ((child = rr_node_child(road->segments[i], child)) != NULL) {
+            while ((child = gd_next_child(road->segments[i], child)) != NULL) {
                 rr_node_world_now(child, &child->world);
             }
         }
@@ -1850,7 +1850,7 @@ static void highway_road_update(Node *self, HighwayRoad *road, float dt)
     if (road->count > 0 && along > road->starts[0] + road->segment_length + 20.0f) {
         Node *spawns[MAX_SPAWNS];
         int   k, n;
-        rr_queue_free(road->segments[0]);
+        gd_queue_free(road->segments[0]);
         for (i = 1; i < road->count; i++) {
             road->segments[i - 1] = road->segments[i];
             road->starts[i - 1]   = road->starts[i];
@@ -1868,11 +1868,11 @@ static void highway_road_update(Node *self, HighwayRoad *road, float dt)
     /* Traffic far behind the player, or left on a road that is gone, goes too. */
     {
         Node *n = NULL;
-        while ((n = rr_scene_find_tagged(self->scene, "vehicle", n)) != NULL) {
+        while ((n = gd_next_node_in_group(self->scene, "vehicle", n)) != NULL) {
             const Vehicle *v = vehicle_of(n);
             if (v != NULL && !v->is_player && v->placed && road->count > 0 &&
                 (along_of(n) < road->starts[0] - 20.0f || along_of(n) > road->next_along + 50.0f)) {
-                rr_queue_free(n);
+                gd_queue_free(n);
             }
         }
     }
@@ -1918,8 +1918,8 @@ typedef struct {
 
 static void title_screen_ready(Node *self, TitleScreen *t)
 {
-    t->act_start  = rr_action(self->scene, "start");
-    t->act_cancel = rr_action(self->scene, "ui_cancel");
+    t->act_start  = gd_input_action(self->scene, "start");
+    t->act_cancel = gd_input_action(self->scene, "ui_cancel");
     t->time       = 0.0f;
 }
 
@@ -1928,10 +1928,10 @@ static void title_screen_update(Node *self, TitleScreen *t, float dt)
     (void)self;
     t->time += dt;
     show(t->prompt, fmodf(t->time, 1.2f) < 0.8f);
-    if (rr_action_pressed(t->act_start) && t->game_scene != NULL) {
-        rr_change_scene(t->game_scene);
-    } else if (rr_action_pressed(t->act_cancel) && t->menu_scene != NULL && t->menu_scene[0] != '\0') {
-        rr_change_scene(t->menu_scene);
+    if (gd_input_is_action_just_pressed(t->act_start) && t->game_scene != NULL) {
+        gd_change_scene(t->game_scene);
+    } else if (gd_input_is_action_just_pressed(t->act_cancel) && t->menu_scene != NULL && t->menu_scene[0] != '\0') {
+        gd_change_scene(t->menu_scene);
     }
 }
 

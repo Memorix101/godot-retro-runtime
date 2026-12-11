@@ -1,5 +1,5 @@
 /* MainMenu: reacts to the menu buttons. Placeholder script: components/main_menu.gd. */
-#include "../core/rr_scene.h"
+#include "../core/gd_api.h"
 #include "game_state.h"
 
 typedef struct {
@@ -21,67 +21,67 @@ typedef struct {
 static void main_menu_on_start(Node *self, MainMenu *menu)
 {
     (void)self;
-    rr_change_scene(menu->start_scene);
+    gd_change_scene(menu->start_scene);
 }
 
 static void main_menu_on_test_2d(Node *self, MainMenu *menu)
 {
     (void)self;
-    rr_change_scene(menu->test_2d_scene);
+    gd_change_scene(menu->test_2d_scene);
 }
 
 static void main_menu_on_platformer_2d(Node *self, MainMenu *menu)
 {
     (void)self;
-    rr_change_scene(menu->platformer_2d_scene);
+    gd_change_scene(menu->platformer_2d_scene);
 }
 
 static void main_menu_on_platformer_3d(Node *self, MainMenu *menu)
 {
     (void)self;
-    rr_change_scene(menu->platformer_3d_scene);
+    gd_change_scene(menu->platformer_3d_scene);
 }
 
 static void main_menu_on_racing(Node *self, MainMenu *menu)
 {
     (void)self;
-    rr_change_scene(menu->racing_scene);
+    gd_change_scene(menu->racing_scene);
 }
 
 static void main_menu_on_island(Node *self, MainMenu *menu)
 {
     (void)self;
-    rr_change_scene(menu->island_scene);
+    gd_change_scene(menu->island_scene);
 }
 
 static void main_menu_on_ball(Node *self, MainMenu *menu)
 {
     (void)self;
-    rr_change_scene(menu->ball_scene);
+    gd_change_scene(menu->ball_scene);
 }
 
 static void main_menu_on_airplane(Node *self, MainMenu *menu)
 {
     (void)self;
-    rr_change_scene(menu->airplane_scene);
+    gd_change_scene(menu->airplane_scene);
 }
 
 static void main_menu_on_highway(Node *self, MainMenu *menu)
 {
     (void)self;
-    rr_change_scene(menu->highway_scene);
+    gd_change_scene(menu->highway_scene);
 }
 
 static void main_menu_on_neonleague(Node *self, MainMenu *menu)
 {
     (void)self;
-    rr_change_scene(menu->neonleague_scene);
+    gd_change_scene(menu->neonleague_scene);
 }
 
 static void main_menu_on_starter_racing(Node *self, MainMenu *menu)
 {
     (void)self;
-    rr_change_scene(menu->starter_racing_scene);
+    gd_change_scene(menu->starter_racing_scene);
 }
 
 static void main_menu_on_features(Node *self, MainMenu *menu)
@@ -90,20 +90,20 @@ static void main_menu_on_features(Node *self, MainMenu *menu)
     if (game != NULL) {
         game->from_menu = true; /* the scene stays open and shows its report */
     }
-    rr_change_scene(menu->feature_scene);
+    gd_change_scene(menu->feature_scene);
 }
 
 static void main_menu_on_spelunky(Node *self, MainMenu *menu)
 {
     (void)self;
-    rr_change_scene(menu->spelunky_scene);
+    gd_change_scene(menu->spelunky_scene);
 }
 
 static void main_menu_on_quit(Node *self, MainMenu *menu)
 {
     (void)self;
     (void)menu;
-    rr_quit();
+    gd_quit();
 }
 
 COMPONENT_BEGIN(MainMenu, "MainMenu")

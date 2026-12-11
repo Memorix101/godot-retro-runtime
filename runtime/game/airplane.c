@@ -38,14 +38,14 @@ static void show(Node *node, bool visible)
 static void set_text(Node *label, const char *text)
 {
     if (label != NULL) {
-        rr_node_set_text(label, text);
+        gd_set_text(label, text);
     }
 }
 
 static void play(Node *player)
 {
     if (player != NULL) {
-        rr_audio_play(player);
+        gd_play(player);
     }
 }
 
@@ -75,11 +75,11 @@ static void fire_burst(Node *burst, GdVec3 at)
     /* The children's world places follow at the end of the frame; the particles start
      * from there. */
     if (burst->type == RR_NODE_PARTICLES) {
-        rr_particles_restart(burst);
+        gd_restart(burst);
     }
-    while ((child = rr_node_child(burst, child)) != NULL) {
+    while ((child = gd_next_child(burst, child)) != NULL) {
         if (child->type == RR_NODE_PARTICLES) {
-            rr_particles_restart(child);
+            gd_restart(child);
         }
     }
 }
@@ -111,7 +111,7 @@ COMPONENT_END()
 static Collectable *find_collectable(Node *node, Node **owner)
 {
     for (; node != NULL; node = node->parent) {
-        Collectable *c = (Collectable *)rr_node_component(node, "Collectable");
+        Collectable *c = (Collectable *)gd_component_or_null(node, "Collectable");
         if (c != NULL) {
             *owner = node;
             return c;
@@ -161,7 +161,7 @@ static void airplane_camera_update(Node *self, AirplaneCamera *c, float dt)
 /* Back to circling, from where it started. */
 static void airplane_camera_orbit(Node *camera)
 {
-    AirplaneCamera *c = camera != NULL ? (AirplaneCamera *)rr_node_component(camera, "AirplaneCamera") : NULL;
+    AirplaneCamera *c = camera != NULL ? (AirplaneCamera *)gd_component_or_null(camera, "AirplaneCamera") : NULL;
     if (c != NULL) {
         c->follow = false;
         gd_set_position(camera, c->home);
@@ -170,7 +170,7 @@ static void airplane_camera_orbit(Node *camera)
 
 static void airplane_camera_follow(Node *camera)
 {
-    AirplaneCamera *c = camera != NULL ? (AirplaneCamera *)rr_node_component(camera, "AirplaneCamera") : NULL;
+    AirplaneCamera *c = camera != NULL ? (AirplaneCamera *)gd_component_or_null(camera, "AirplaneCamera") : NULL;
     if (c != NULL) {
         c->follow = true;
     }
@@ -240,14 +240,14 @@ typedef struct {
 
 static void airplane_player_ready(Node *self, AirplanePlayer *p)
 {
-    p->act_left   = rr_action(self->scene, "steer_left");
-    p->act_right  = rr_action(self->scene, "steer_right");
-    p->act_up     = rr_action(self->scene, "pitch_up");
-    p->act_down   = rr_action(self->scene, "pitch_down");
-    p->act_faster = rr_action(self->scene, "throttle_up");
-    p->act_slower = rr_action(self->scene, "throttle_down");
-    p->act_boost  = rr_action(self->scene, "boost");
-    p->act_fire   = rr_action(self->scene, "fire");
+    p->act_left   = gd_input_action(self->scene, "steer_left");
+    p->act_right  = gd_input_action(self->scene, "steer_right");
+    p->act_up     = gd_input_action(self->scene, "pitch_up");
+    p->act_down   = gd_input_action(self->scene, "pitch_down");
+    p->act_faster = gd_input_action(self->scene, "throttle_up");
+    p->act_slower = gd_input_action(self->scene, "throttle_down");
+    p->act_boost  = gd_input_action(self->scene, "boost");
+    p->act_fire   = gd_input_action(self->scene, "fire");
     /* The heading the plane starts with; Unity's yaw counts the other way round. */
     p->yaw        = -gd_rad_to_deg(heading(gd_get_basis(self)));
     p->speed      = p->min_speed;
@@ -264,7 +264,7 @@ static void airplane_player_game_over(Node *self, AirplanePlayer *p)
     if (!p->over) {
         p->over = true;
         if (p->game != NULL) {
-            rr_node_call(p->game, "_on_player_game_over", self);
+            gd_call(p->game, "_on_player_game_over", self);
         }
     }
 }
@@ -279,7 +279,7 @@ static void airplane_player_crash(Node *self, AirplanePlayer *p)
     show(p->model, false);
     fire_burst(p->crash_burst, gd_get_global_position(self));
     if (p->engine_sound != NULL) {
-        rr_audio_stop(p->engine_sound);
+        gd_stop(p->engine_sound);
     }
     play(p->crash_sound);
 }
@@ -289,7 +289,7 @@ static void airplane_player_collect(AirplanePlayer *p, Node *owner, Collectable 
     p->time_left += c->extend_time;
     play(c->sound);
     fire_burst(c->burst, gd_get_global_position(owner));
-    rr_queue_free(owner);
+    gd_queue_free(owner);
 }
 
 /* The countdown at the start: three, two, one, GO!, then the controls are free. */
@@ -343,7 +343,7 @@ static void airplane_player_clock(AirplanePlayer *p, float dt)
 
 static void airplane_player_boost(AirplanePlayer *p, float dt)
 {
-    const bool down = rr_action_down(p->act_boost);
+    const bool down = gd_input_is_action_pressed(p->act_boost);
     const char *text;
 
     if (p->counting) {
@@ -368,11 +368,11 @@ static void airplane_player_boost(AirplanePlayer *p, float dt)
     }
 
     /* Throttle. */
-    if (rr_action_down(p->act_faster)) {
+    if (gd_input_is_action_pressed(p->act_faster)) {
         if (!p->blocked) {
             p->speed += 20.0f * dt;
         }
-    } else if (rr_action_down(p->act_slower)) {
+    } else if (gd_input_is_action_pressed(p->act_slower)) {
         if (!p->blocked) {
             p->speed -= 20.0f * dt;
         }
@@ -414,11 +414,11 @@ static void airplane_player_boost(AirplanePlayer *p, float dt)
 
 static void airplane_player_steer(Node *self, AirplanePlayer *p, float dt)
 {
-    if (!p->blocked && rr_action_down(p->act_right)) {
+    if (!p->blocked && gd_input_is_action_pressed(p->act_right)) {
         p->roll_back = 0.0f;
         p->roll      = gd_clampf(p->roll - p->roll_speed * dt, -p->max_roll, p->max_roll);
         p->yaw += p->turn_speed * dt;
-    } else if (!p->blocked && rr_action_down(p->act_left)) {
+    } else if (!p->blocked && gd_input_is_action_pressed(p->act_left)) {
         p->roll_back = 0.0f;
         p->roll      = gd_clampf(p->roll + p->roll_speed * dt, -p->max_roll, p->max_roll);
         p->yaw -= p->turn_speed * dt;
@@ -428,9 +428,9 @@ static void airplane_player_steer(Node *self, AirplanePlayer *p, float dt)
         p->roll = gd_lerpf(p->roll, 0.0f, gd_clampf(p->roll_back, 0.0f, 1.0f));
     }
     /* As in the prototype, "up" on the stick puts the nose down, like a plane's stick. */
-    if (!p->blocked && rr_action_down(p->act_down)) {
+    if (!p->blocked && gd_input_is_action_pressed(p->act_down)) {
         p->pitch = gd_clampf(p->pitch + p->pitch_speed * dt, -p->max_pitch, p->max_pitch);
-    } else if (!p->blocked && rr_action_down(p->act_up)) {
+    } else if (!p->blocked && gd_input_is_action_pressed(p->act_up)) {
         p->pitch = gd_clampf(p->pitch - p->pitch_speed * dt, -p->max_pitch, p->max_pitch);
     }
     gd_set_rotation_degrees(self, unity_euler(p->pitch, p->yaw, p->roll));
@@ -443,10 +443,10 @@ static void airplane_player_fire(Node *self, AirplanePlayer *p)
 {
     Node *bullet;
 
-    if (p->blocked || !rr_action_pressed(p->act_fire)) {
+    if (p->blocked || !gd_input_is_action_just_pressed(p->act_fire)) {
         return;
     }
-    bullet = rr_instantiate(p->bullet);
+    bullet = gd_instantiate(p->bullet);
     if (bullet == NULL) {
         return;
     }
@@ -473,7 +473,7 @@ static void airplane_player_update(Node *self, AirplanePlayer *p, float dt)
         airplane_player_fire(self, p);
         airplane_player_steer(self, p, dt);
         if (p->engine_sound != NULL) {
-            rr_audio_set_pitch_scale(p->engine_sound, gd_clampf(p->speed / p->min_speed * 0.3f, 0.1f, 4.0f));
+            gd_set_pitch_scale(p->engine_sound, gd_clampf(p->speed / p->min_speed * 0.3f, 0.1f, 4.0f));
         }
     } else {
         p->crash_time += dt;
@@ -496,7 +496,7 @@ static void airplane_player_on_area(Node *self, AirplanePlayer *p, Node *area)
     if (area == NULL || !p->started || p->crashed || !gd_is_visible_in_tree(area)) {
         return;
     }
-    if (rr_node_has_tag(area, "world")) {
+    if (gd_is_in_group(area, "world")) {
         airplane_player_crash(self, p);
         return;
     }
@@ -583,19 +583,19 @@ static void airplane_bullet_update(Node *self, AirplaneBullet *b, float dt)
 {
     b->age += dt;
     if (b->age > b->lifetime) {
-        rr_queue_free(self);
+        gd_queue_free(self);
         return;
     }
     /* What lies on the way of this frame's flight. */
     if (b->ray != NULL) {
-        rr_raycast_force_update(b->ray);
-        if (rr_raycast_is_colliding(b->ray)) {
-            Node *hit    = rr_raycast_get_collider(b->ray);
-            Node *player = rr_scene_find_tagged(self->scene, "player", NULL);
+        gd_force_raycast_update(b->ray);
+        if (gd_is_colliding(b->ray)) {
+            Node *hit    = gd_get_collider(b->ray);
+            Node *player = gd_get_first_node_in_group(self, "player");
             if (hit != NULL && player != NULL) {
-                rr_node_call(player, "_on_shot", hit);
+                gd_call(player, "_on_shot", hit);
             }
-            rr_queue_free(self);
+            gd_queue_free(self);
             return;
         }
     }
@@ -659,7 +659,7 @@ static int count_children(Node *list)
     Node *child = NULL;
     int   n     = 0;
     if (list != NULL) {
-        while ((child = rr_node_child(list, child)) != NULL) {
+        while ((child = gd_next_child(list, child)) != NULL) {
             n++;
         }
     }
@@ -693,14 +693,14 @@ static void airplane_game_ready(Node *self, AirplaneGame *g)
     AirplaneSave save;
     int          i;
 
-    g->act_start = rr_action(self->scene, "start");
-    g->act_leave = rr_action(self->scene, "ui_cancel");
+    g->act_start = gd_input_action(self->scene, "start");
+    g->act_leave = gd_input_action(self->scene, "ui_cancel");
     for (i = 0; i < 4; i++) {
         g->totals[i] = count_children(lists[i]);
         g->left[i]   = -1;
     }
     g->best = 0.0f;
-    if (rr_save_read(AIRPLANE_SAVE_NAME, &save, sizeof(save)) && save.magic == AIRPLANE_SAVE_MAGIC) {
+    if (gd_save_read(AIRPLANE_SAVE_NAME, &save, sizeof(save)) && save.magic == AIRPLANE_SAVE_MAGIC) {
         g->best = save.best;
     }
     airplane_game_show_counts(g);
@@ -709,14 +709,14 @@ static void airplane_game_ready(Node *self, AirplaneGame *g)
 static void airplane_game_update(Node *self, AirplaneGame *g, float dt)
 {
     (void)self;
-    if (rr_action_pressed(g->act_leave) && g->menu_scene != NULL && g->menu_scene[0] != '\0') {
-        rr_change_scene(g->menu_scene);
+    if (gd_input_is_action_just_pressed(g->act_leave) && g->menu_scene != NULL && g->menu_scene[0] != '\0') {
+        gd_change_scene(g->menu_scene);
         return;
     }
     g->blink += dt;
     if (g->state == 0) {
         show(g->press_start, fmodf(g->blink, 1.0f) < 0.6f);
-        if (rr_action_pressed(g->act_start)) {
+        if (gd_input_is_action_just_pressed(g->act_start)) {
             g->state = 1;
             show(g->title_ui, false);
             show(g->player, true);
@@ -738,7 +738,7 @@ static void airplane_game_update(Node *self, AirplaneGame *g, float dt)
             /* Everything collected. */
             set_text(g->result_label, "FINISHED!");
             if (g->player != NULL) {
-                AirplanePlayer *p = (AirplanePlayer *)rr_node_component(g->player, "AirplanePlayer");
+                AirplanePlayer *p = (AirplanePlayer *)gd_component_or_null(g->player, "AirplanePlayer");
                 if (p != NULL) {
                     airplane_player_game_over(g->player, p);
                 }
@@ -746,8 +746,8 @@ static void airplane_game_update(Node *self, AirplaneGame *g, float dt)
         }
     } else {
         show(g->retry_label, fmodf(g->blink, 1.0f) < 0.6f);
-        if (rr_action_pressed(g->act_start) && g->restart_scene != NULL) {
-            rr_change_scene(g->restart_scene);
+        if (gd_input_is_action_just_pressed(g->act_start) && g->restart_scene != NULL) {
+            gd_change_scene(g->restart_scene);
         }
     }
 }
@@ -755,7 +755,7 @@ static void airplane_game_update(Node *self, AirplaneGame *g, float dt)
 /* Called by the player when the game is over. */
 static void airplane_game_on_over(Node *self, AirplaneGame *g, Node *player)
 {
-    AirplanePlayer *p = player != NULL ? (AirplanePlayer *)rr_node_component(player, "AirplanePlayer") : NULL;
+    AirplanePlayer *p = player != NULL ? (AirplanePlayer *)gd_component_or_null(player, "AirplanePlayer") : NULL;
     int             i, left = 0;
     float           flown = p != NULL ? p->elapsed : 0.0f;
 
@@ -773,7 +773,7 @@ static void airplane_game_on_over(Node *self, AirplaneGame *g, Node *player)
     if (left == 0 && (g->best <= 0.0f || flown < g->best)) {
         AirplaneSave save = { AIRPLANE_SAVE_MAGIC, flown };
         g->best = flown;
-        rr_save_write(AIRPLANE_SAVE_NAME, &save, sizeof(save));
+        gd_save_write(AIRPLANE_SAVE_NAME, &save, sizeof(save));
         show(g->new_record, true);
     }
     format_time(g->time_text, sizeof(g->time_text), flown);
@@ -836,10 +836,10 @@ typedef struct {
 static void jukebox_ready(Node *self, Jukebox *j)
 {
     Node *child = NULL;
-    j->act_next = rr_action(self->scene, "next_song");
+    j->act_next = gd_input_action(self->scene, "next_song");
     j->count    = 0;
     j->current  = -1;
-    while ((child = rr_node_child(self, child)) != NULL && j->count < JUKEBOX_MAX) {
+    while ((child = gd_next_child(self, child)) != NULL && j->count < JUKEBOX_MAX) {
         if (child->type == RR_NODE_AUDIO) {
             j->songs[j->count++] = child;
         }
@@ -862,10 +862,10 @@ static void jukebox_play_next(Jukebox *j)
         next = (next + 1) % j->count;
     }
     if (j->current >= 0) {
-        rr_audio_stop(j->songs[j->current]);
+        gd_stop(j->songs[j->current]);
     }
     j->current = next;
-    rr_audio_play(j->songs[next]);
+    gd_play(j->songs[next]);
 
     /* "Artist - Title" */
     name = j->songs[next]->name;
@@ -888,8 +888,8 @@ static void jukebox_update(Node *self, Jukebox *j, float dt)
     if (!gd_is_visible_in_tree(self)) {
         return; /* plays once the game has begun */
     }
-    if (!j->started || (j->can_skip && rr_action_pressed(j->act_next)) ||
-        (j->current >= 0 && !rr_audio_is_playing(j->songs[j->current]))) {
+    if (!j->started || (j->can_skip && gd_input_is_action_just_pressed(j->act_next)) ||
+        (j->current >= 0 && !gd_get_playing(j->songs[j->current]))) {
         j->started = true;
         jukebox_play_next(j);
     }

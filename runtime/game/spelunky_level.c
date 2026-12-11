@@ -121,7 +121,7 @@ static void start_area_music(SpelunkyLevel *lv)
     else if (g_sp_run.level_type == SP_AREA_TEMPLE) m = lv->mus_temple;
     else if (g_sp_run.level_type == SP_AREA_OLMEC) m = lv->mus_boss;
     if (m != NULL) {
-        rr_audio_play(m);
+        gd_play(m);
     }
 }
 
@@ -151,7 +151,7 @@ static void start_current_level(SpelunkyLevel *lv)
     if (lv->camera != NULL) {
         gd_set_position_2d(lv->camera, gd_v2(lv->world.cam_x, lv->world.cam_y));
     }
-    rr_camera2d_reset_smoothing(lv->world.scene);
+    gd_camera2d_reset_smoothing(lv->world.scene);
 }
 
 static void open_summary(SpelunkyLevel *lv, bool is_death, bool is_win)
@@ -164,8 +164,8 @@ static void open_summary(SpelunkyLevel *lv, bool is_death, bool is_win)
     if (is_win) {
         int sec = g_sp_run.time_ticks / 30;
         sp_record_run_end(true);
-        rr_node_set_text(lv->summary_title, "VICTORY! ESCAPED OLMEC!");
-        rr_node_set_text(lv->btn_next, "Play Again");
+        gd_set_text(lv->summary_title, "VICTORY! ESCAPED OLMEC!");
+        gd_set_text(lv->btn_next, "Play Again");
         snprintf(lv->sum_body_buf, sizeof(lv->sum_body_buf),
                  "YOU DEFEATED OLMEC AND ESCAPED!\n\n"
                  "TOTAL MONEY:    $%d\n"
@@ -174,13 +174,13 @@ static void open_summary(SpelunkyLevel *lv, bool is_death, bool is_win)
                  "DAMSELS SAVED:  %d",
                  (int)g_sp_run.money, sec / 60, sec % 60, (int)g_sp_run.kills, (int)g_sp_run.damsels);
         if (lv->mus_credits != NULL) {
-            rr_audio_play(lv->mus_credits);
+            gd_play(lv->mus_credits);
         }
     } else if (is_death) {
         int sec = g_sp_run.time_ticks / 30;
         sp_record_run_end(false);
-        rr_node_set_text(lv->summary_title, "GAME OVER");
-        rr_node_set_text(lv->btn_next, "Try Again");
+        gd_set_text(lv->summary_title, "GAME OVER");
+        gd_set_text(lv->btn_next, "Try Again");
         snprintf(lv->sum_body_buf, sizeof(lv->sum_body_buf),
                  "%s\n\n"
                  "REACHED LEVEL:  %d-%d\n"
@@ -194,11 +194,11 @@ static void open_summary(SpelunkyLevel *lv, bool is_death, bool is_win)
         int lsec = g_sp_run.xtime_ticks / 30;
         int tsec = g_sp_run.time_ticks / 30;
         if (g_sp_run.is_tutorial) {
-            rr_node_set_text(lv->summary_title, "TUTORIAL COMPLETED!");
-            rr_node_set_text(lv->btn_next, "Start 1-1");
+            gd_set_text(lv->summary_title, "TUTORIAL COMPLETED!");
+            gd_set_text(lv->btn_next, "Start 1-1");
         } else {
-            rr_node_set_text(lv->summary_title, "LEVEL COMPLETED!");
-            rr_node_set_text(lv->btn_next, "Next Level");
+            gd_set_text(lv->summary_title, "LEVEL COMPLETED!");
+            gd_set_text(lv->btn_next, "Next Level");
         }
         snprintf(lv->sum_body_buf, sizeof(lv->sum_body_buf),
                  "LEVEL LOOT:     +$%d\n"
@@ -210,8 +210,8 @@ static void open_summary(SpelunkyLevel *lv, bool is_death, bool is_win)
                  lsec / 60, lsec % 60, tsec / 60, tsec % 60,
                  (int)g_sp_run.damsels, (int)g_sp_run.kills);
     }
-    rr_node_set_text(lv->summary_body, lv->sum_body_buf);
-    rr_control_grab_focus(lv->btn_next);
+    gd_set_text(lv->summary_body, lv->sum_body_buf);
+    gd_grab_focus(lv->btn_next);
 }
 
 static void update_hud(SpelunkyLevel *lv)
@@ -242,14 +242,14 @@ static void update_hud(SpelunkyLevel *lv)
     snprintf(lv->time_buf, sizeof(lv->time_buf), "%d:%02d", sec / 60, sec % 60);
     snprintf(lv->held_buf, sizeof(lv->held_buf), "%s", held_kind_name(g_sp_run.held_item_kind));
 
-    rr_node_set_text(lv->life_label, lv->life_buf);
-    rr_node_set_text(lv->bomb_label, lv->bomb_buf);
-    rr_node_set_text(lv->rope_label, lv->rope_buf);
-    rr_node_set_text(lv->money_label, lv->money_buf);
-    rr_node_set_text(lv->collect_label, lv->collect_buf);
-    rr_node_set_text(lv->level_label, lv->level_buf);
-    rr_node_set_text(lv->time_label, lv->time_buf);
-    rr_node_set_text(lv->held_label, lv->held_buf);
+    gd_set_text(lv->life_label, lv->life_buf);
+    gd_set_text(lv->bomb_label, lv->bomb_buf);
+    gd_set_text(lv->rope_label, lv->rope_buf);
+    gd_set_text(lv->money_label, lv->money_buf);
+    gd_set_text(lv->collect_label, lv->collect_buf);
+    gd_set_text(lv->level_label, lv->level_buf);
+    gd_set_text(lv->time_label, lv->time_buf);
+    gd_set_text(lv->held_label, lv->held_buf);
 
     sp_set_visible(lv->bomb_icon, (g_sp_run.passives & PASS_PASTE) == 0);
     sp_set_visible(lv->sticky_bomb_icon, (g_sp_run.passives & PASS_PASTE) != 0);
@@ -268,14 +268,14 @@ static void update_hud(SpelunkyLevel *lv)
     } else {
         lv->compass_buf[0] = '\0';
     }
-    rr_node_set_text(lv->compass_label, lv->compass_buf);
+    gd_set_text(lv->compass_label, lv->compass_buf);
 
     if (lv->world.msg_timer > 0) {
-        rr_node_set_text(lv->msg1_label, lv->world.msg1);
-        rr_node_set_text(lv->msg2_label, lv->world.msg2);
+        gd_set_text(lv->msg1_label, lv->world.msg1);
+        gd_set_text(lv->msg2_label, lv->world.msg2);
     } else {
-        rr_node_set_text(lv->msg1_label, "");
-        rr_node_set_text(lv->msg2_label, "");
+        gd_set_text(lv->msg1_label, "");
+        gd_set_text(lv->msg2_label, "");
     }
 
     /* Dark level dim overlay */
@@ -394,18 +394,18 @@ static void spelunky_level_ready(Node *self, SpelunkyLevel *lv)
     lv->world.sfx_bombready = sp_find_child(lv->audio_node, "sfx_bombready");
     lv->world.sfx_blink1 = sp_find_child(lv->audio_node, "sfx_blink1");
 
-    lv->act_left   = rr_action(self->scene, "sp_left");
-    lv->act_right  = rr_action(self->scene, "sp_right");
-    lv->act_up     = rr_action(self->scene, "sp_up");
-    lv->act_down   = rr_action(self->scene, "sp_down");
-    lv->act_jump   = rr_action(self->scene, "sp_jump");
-    lv->act_whip   = rr_action(self->scene, "sp_whip");
-    lv->act_bomb   = rr_action(self->scene, "sp_bomb");
-    lv->act_rope   = rr_action(self->scene, "sp_rope");
-    lv->act_run    = rr_action(self->scene, "sp_run");
-    lv->act_pay    = rr_action(self->scene, "sp_pay");
-    lv->act_pause  = rr_action(self->scene, "sp_pause");
-    lv->act_accept = rr_action(self->scene, "sp_accept");
+    lv->act_left   = gd_input_action(self->scene, "sp_left");
+    lv->act_right  = gd_input_action(self->scene, "sp_right");
+    lv->act_up     = gd_input_action(self->scene, "sp_up");
+    lv->act_down   = gd_input_action(self->scene, "sp_down");
+    lv->act_jump   = gd_input_action(self->scene, "sp_jump");
+    lv->act_whip   = gd_input_action(self->scene, "sp_whip");
+    lv->act_bomb   = gd_input_action(self->scene, "sp_bomb");
+    lv->act_rope   = gd_input_action(self->scene, "sp_rope");
+    lv->act_run    = gd_input_action(self->scene, "sp_run");
+    lv->act_pay    = gd_input_action(self->scene, "sp_pay");
+    lv->act_pause  = gd_input_action(self->scene, "sp_pause");
+    lv->act_accept = gd_input_action(self->scene, "sp_accept");
 
     sp_pools_setup(&lv->world,
                    lv->slot_16a_scene, lv->slot_16a_scene_max,
@@ -425,23 +425,23 @@ static void spelunky_level_update(Node *self, SpelunkyLevel *lv, float dt)
 {
     (void)self;
 
-    if (!lv->in_summary && rr_action_pressed(lv->act_pause)) {
+    if (!lv->in_summary && gd_input_is_action_just_pressed(lv->act_pause)) {
         lv->paused = !lv->paused;
         sp_set_visible(lv->pause_panel, lv->paused);
         sp_play_sfx(lv->world.sfx_pause);
         if (lv->paused) {
-            rr_control_grab_focus(lv->btn_resume);
+            gd_grab_focus(lv->btn_resume);
         }
     }
 
     if (!lv->paused && !lv->in_summary) {
-        if (rr_action_pressed(lv->act_jump)) lv->lat_jump_p = true;
-        if (!rr_action_down(lv->act_jump))   lv->lat_jump_r = true;
-        if (rr_action_pressed(lv->act_whip)) lv->lat_whip_p = true;
-        if (rr_action_pressed(lv->act_bomb)) lv->lat_bomb_p = true;
-        if (rr_action_pressed(lv->act_rope)) lv->lat_rope_p = true;
-        if (rr_action_pressed(lv->act_pay))  lv->lat_pay_p = true;
-        if (rr_action_pressed(lv->act_accept)) lv->lat_accept_p = true;
+        if (gd_input_is_action_just_pressed(lv->act_jump)) lv->lat_jump_p = true;
+        if (!gd_input_is_action_pressed(lv->act_jump))   lv->lat_jump_r = true;
+        if (gd_input_is_action_just_pressed(lv->act_whip)) lv->lat_whip_p = true;
+        if (gd_input_is_action_just_pressed(lv->act_bomb)) lv->lat_bomb_p = true;
+        if (gd_input_is_action_just_pressed(lv->act_rope)) lv->lat_rope_p = true;
+        if (gd_input_is_action_just_pressed(lv->act_pay))  lv->lat_pay_p = true;
+        if (gd_input_is_action_just_pressed(lv->act_accept)) lv->lat_accept_p = true;
 
         lv->accum += dt;
         if (lv->accum > SP_FIXED_DT * 2.0f) {
@@ -450,18 +450,18 @@ static void spelunky_level_update(Node *self, SpelunkyLevel *lv, float dt)
         while (lv->accum >= SP_FIXED_DT) {
             SpInput in;
             memset(&in, 0, sizeof(in));
-            in.left          = rr_action_down(lv->act_left);
-            in.right         = rr_action_down(lv->act_right);
-            in.up            = rr_action_down(lv->act_up);
-            in.down          = rr_action_down(lv->act_down);
-            in.jump_down     = rr_action_down(lv->act_jump);
+            in.left          = gd_input_is_action_pressed(lv->act_left);
+            in.right         = gd_input_is_action_pressed(lv->act_right);
+            in.up            = gd_input_is_action_pressed(lv->act_up);
+            in.down          = gd_input_is_action_pressed(lv->act_down);
+            in.jump_down     = gd_input_is_action_pressed(lv->act_jump);
             in.jump_pressed  = lv->lat_jump_p;
             in.jump_released = lv->lat_jump_r;
             in.whip_pressed  = lv->lat_whip_p;
-            in.whip_down     = rr_action_down(lv->act_whip);
+            in.whip_down     = gd_input_is_action_pressed(lv->act_whip);
             in.bomb_pressed  = lv->lat_bomb_p;
             in.rope_pressed  = lv->lat_rope_p;
-            in.run_down      = rr_action_down(lv->act_run);
+            in.run_down      = gd_input_is_action_pressed(lv->act_run);
             in.pay_pressed   = lv->lat_pay_p;
             in.accept_pressed = lv->lat_accept_p;
 
@@ -521,13 +521,13 @@ static void on_lv_title(Node *self, SpelunkyLevel *lv)
 {
     (void)self;
     g_sp_run.show_intro = false;
-    rr_change_scene(lv->title_scene);
+    gd_change_scene(lv->title_scene);
 }
 
 static void on_lv_main_menu(Node *self, SpelunkyLevel *lv)
 {
     (void)self;
-    rr_change_scene(lv->menu_scene);
+    gd_change_scene(lv->menu_scene);
 }
 
 static void on_lv_next_level(Node *self, SpelunkyLevel *lv)

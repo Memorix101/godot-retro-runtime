@@ -171,7 +171,7 @@ static void show_time(StuntCar *c)
         } else {
             snprintf(c->time_text, sizeof(c->time_text), "TIME %d.%02d", now / 100, now % 100);
         }
-        rr_node_set_text(c->time_label, c->time_text);
+        gd_set_text(c->time_label, c->time_text);
     }
 }
 
@@ -185,7 +185,7 @@ static void show_info(StuntCar *c)
         } else {
             snprintf(c->info_text, sizeof(c->info_text), "CHECKPOINT %d/%d", c->passed_count, c->checkpoint_total);
         }
-        rr_node_set_text(c->info_label, c->info_text);
+        gd_set_text(c->info_label, c->info_text);
     }
 }
 
@@ -195,12 +195,12 @@ static void stunt_car_ready(Node *self, StuntCar *c)
     StuntSave         save;
     Node             *n = NULL;
 
-    c->act_gas    = rr_action(self->scene, "accelerate");
-    c->act_brake  = rr_action(self->scene, "brake");
-    c->act_left   = rr_action(self->scene, "steer_left");
-    c->act_right  = rr_action(self->scene, "steer_right");
-    c->act_reset  = rr_action(self->scene, "respawn");
-    c->act_cancel = rr_action(self->scene, "leave");
+    c->act_gas    = gd_input_action(self->scene, "accelerate");
+    c->act_brake  = gd_input_action(self->scene, "brake");
+    c->act_left   = gd_input_action(self->scene, "steer_left");
+    c->act_right  = gd_input_action(self->scene, "steer_right");
+    c->act_reset  = gd_input_action(self->scene, "respawn");
+    c->act_cancel = gd_input_action(self->scene, "leave");
     /* The car starts the way its node stands in the scene: -Z of the node is forward. */
     c->forward = c->cam_forward = c->home_forward = gd_v3_neg(start.basis.z);
     c->up = c->cam_up = c->home_up = start.basis.y;
@@ -219,10 +219,10 @@ static void stunt_car_ready(Node *self, StuntCar *c)
         c->cam_back   = -gd_v3_dot(d, c->forward);
         c->cam_height = gd_v3_dot(d, c->up);
     }
-    while ((n = rr_scene_find_tagged(self->scene, "checkpoint", n)) != NULL) {
+    while ((n = gd_next_node_in_group(self->scene, "checkpoint", n)) != NULL) {
         c->checkpoint_total++;
     }
-    if (rr_save_read(SAVE_NAME, &save, sizeof(save)) && save.magic == SAVE_MAGIC) {
+    if (gd_save_read(SAVE_NAME, &save, sizeof(save)) && save.magic == SAVE_MAGIC) {
         c->best = save.best;
     }
     show_time(c);
@@ -328,20 +328,20 @@ static void stunt_car_update(Node *self, StuntCar *c, float frame_dt)
     bool        on[WHEELS];
     int         i;
 
-    if (rr_action_pressed(c->act_cancel)) {
-        rr_change_scene(c->menu_scene);
+    if (gd_input_is_action_just_pressed(c->act_cancel)) {
+        gd_change_scene(c->menu_scene);
         return;
     }
     if (gd_get_position(self).y < c->fall_limit || c->stuck > 1.3f ||
-        (rr_action_pressed(c->act_reset) && c->done <= 0.0f)) {
+        (gd_input_is_action_just_pressed(c->act_reset) && c->done <= 0.0f)) {
         put_back(self, c);
     }
     pos = gd_get_position(self);
     body_read(c, self, &v, &right, dt);
 
-    gas      = rr_action_strength(c->act_gas);
-    braking  = rr_action_strength(c->act_brake);
-    steer_to = rr_action_strength(c->act_right) - rr_action_strength(c->act_left);
+    gas      = gd_input_get_action_strength(c->act_gas);
+    braking  = gd_input_get_action_strength(c->act_brake);
+    steer_to = gd_input_get_action_strength(c->act_right) - gd_input_get_action_strength(c->act_left);
     if (c->done > 0.0f) {
         /* Past the finish the car brakes by itself, and a moment later the level ends. */
         gas      = 0.0f;
@@ -349,7 +349,7 @@ static void stunt_car_update(Node *self, StuntCar *c, float frame_dt)
         steer_to = 0.0f;
         c->done += frame_dt;
         if (c->done > 3.0f) {
-            rr_change_scene(c->menu_scene);
+            gd_change_scene(c->menu_scene);
             return;
         }
     } else if (c->running) {
@@ -588,11 +588,11 @@ static void stunt_car_update(Node *self, StuntCar *c, float frame_dt)
 
     if (c->engine_sound != NULL) {
         const float rev = fabsf(c->speed) / gd_maxf(c->max_speed, 1.0f);
-        rr_audio_set_pitch_scale(c->engine_sound, 0.6f + 1.4f * gd_minf(rev, 1.2f));
+        gd_set_pitch_scale(c->engine_sound, 0.6f + 1.4f * gd_minf(rev, 1.2f));
     }
     if (c->speed_label != NULL) {
         snprintf(c->speed_text, sizeof(c->speed_text), "%d KM/H", (int)(fabsf(c->speed) * 3.6f));
-        rr_node_set_text(c->speed_label, c->speed_text);
+        gd_set_text(c->speed_label, c->speed_text);
     }
 }
 
@@ -605,7 +605,7 @@ static void stunt_car_on_area(Node *self, StuntCar *c, Node *area)
     if (area == NULL || c->done > 0.0f) {
         return;
     }
-    if (rr_node_has_tag(area, "checkpoint")) {
+    if (gd_is_in_group(area, "checkpoint")) {
         for (i = 0; i < c->passed_count; i++) {
             if (c->passed[i] == area) {
                 return;
@@ -623,15 +623,15 @@ static void stunt_car_on_area(Node *self, StuntCar *c, Node *area)
         show_info(c);
         /* A line for whoever reads the output: the tests do. */
         printf("stunt: checkpoint %d/%d\n", c->passed_count, c->checkpoint_total);
-    } else if (rr_node_has_tag(area, "goal") && c->passed_count >= c->checkpoint_total) {
+    } else if (gd_is_in_group(area, "goal") && c->passed_count >= c->checkpoint_total) {
         /* Only a run through every checkpoint counts. */
         if (c->best <= 0.0f || c->time < c->best) {
             const StuntSave save = { SAVE_MAGIC, c->time };
-            rr_save_write(SAVE_NAME, &save, sizeof(save));
+            gd_save_write(SAVE_NAME, &save, sizeof(save));
         }
         c->done = 0.001f;
         show_info(c);
-        rr_input_vibrate(0.4f, 0.8f, 0.3f);
+        gd_input_start_joy_vibration(0.4f, 0.8f, 0.3f);
     }
     (void)self;
 }

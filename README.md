@@ -58,6 +58,7 @@ included.
 | [docs/translator.md](docs/translator.md) | translating a GDScript component to C: what it takes, what it writes |
 | [docs/terrain.md](docs/terrain.md) | ground with hills: the `HeightTerrain` editor helper |
 | [docs/godot-api.md](docs/godot-api.md) | Godot's API in C: vectors, transforms and node methods under their own names, for components |
+| [tutorial/README.md](tutorial/README.md) | a tutorial: one small space shooter written twice, in GDScript for Godot and in C for the runtime, compared side by side |
 | [docs/demos.md](docs/demos.md) | the demos in this repository and their controls |
 | [docs/dreamcast-backend.md](docs/dreamcast-backend.md) | how the PVR backend works and what was measured |
 | [docs/psp-backend.md](docs/psp-backend.md) | how the PSP backend works: the screen size, clipping, sound, and what was checked |
@@ -82,5 +83,6 @@ runtime/third_party/    code of others: picophysics and Box2D, the physics engin
                         RigidBody3D and RigidBody2D
 tools/                  rpkdump (C), and scripts that build the demo and test scenes
 tests/                  expected output and recorded input of the tests
+tutorial/               the tutorial: gdscript/ and c/ hold the same game, assets/ what both use
 docs/                   the documents listed above
 ```

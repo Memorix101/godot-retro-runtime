@@ -27,7 +27,7 @@ void sp_run_init_once(void)
     g_sp_run.bombs = 4;
     g_sp_run.rope = 4;
 
-    if (!rr_save_read(SP_SAVE_NAME, &g_sp_run.scores, sizeof(g_sp_run.scores)) ||
+    if (!gd_save_read(SP_SAVE_NAME, &g_sp_run.scores, sizeof(g_sp_run.scores)) ||
         g_sp_run.scores.magic != SP_SAVE_MAGIC) {
         memset(&g_sp_run.scores, 0, sizeof(g_sp_run.scores));
         g_sp_run.scores.magic = SP_SAVE_MAGIC;
@@ -39,7 +39,7 @@ void sp_run_init_once(void)
 void sp_save_scores(void)
 {
     g_sp_run.scores.magic = SP_SAVE_MAGIC;
-    rr_save_write(SP_SAVE_NAME, &g_sp_run.scores, sizeof(g_sp_run.scores));
+    gd_save_write(SP_SAVE_NAME, &g_sp_run.scores, sizeof(g_sp_run.scores));
 }
 
 void sp_record_run_end(bool won)
@@ -132,7 +132,7 @@ Node *sp_find_child(Node *parent, const char *name)
     if (parent == NULL || name == NULL) {
         return NULL;
     }
-    while ((c = rr_node_child(parent, c)) != NULL) {
+    while ((c = gd_next_child(parent, c)) != NULL) {
         if (c->name != NULL && strcmp(c->name, name) == 0) {
             return c;
         }
@@ -151,7 +151,7 @@ void sp_set_visible(Node *node, bool visible)
 void sp_play_sfx(Node *sfx)
 {
     if (sfx != NULL) {
-        rr_audio_play(sfx);
+        gd_play(sfx);
     }
 }
 
@@ -218,7 +218,7 @@ void sp_pools_setup(SpWorld *w,
             continue;
         }
         for (i = 0; i < cap; i++) {
-            Node *n = rr_instantiate(cfg[s].ps);
+            Node *n = gd_instantiate(cfg[s].ps);
             if (n == NULL) {
                 break;
             }

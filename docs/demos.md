@@ -73,7 +73,7 @@ it can be edited in Godot, but running the tool again overwrites it.
 - The ball's rotation is locked (`lock_rotation`), and the component turns its shell, by
   the way the ball went over the ground. The shell is a translucent, unlit sphere in two
   colours. The rider inside faces the way the ball rolls and plays its walk clip faster
-  the faster the ball is (`rr_anim_set_speed_scale`).
+  the faster the ball is (`gd_anim_set_speed_scale`).
 - The floors share one material: a tile texture that repeats every two metres, tinted by
   vertex colours, lit by the light bake.
 
@@ -140,7 +140,7 @@ Godot, but running the tool again overwrites it.
   `RigidBody3D` with a box shape and the Platformer Kit's crate as its mesh, an eighth
   of the car's mass. No code of the game knows of them; the car rams them, and they
   fall, tumble and come to rest by the runtime's physics.
-- The car is told of its contacts (`rr_rigid_body_get_contact_count`). Right after one
+- The car is told of its contacts (`gd_get_contact_count`). Right after one
   that pushes it sideways, a rail or a wall, the nose is brought round to where the car
   is going, so that it runs along the rail and does not go on pushing into it. A car
   that lies still without standing on its wheels is put back.
@@ -262,13 +262,13 @@ stage 4 and two cones rise in stage 5. Three lives, three bombs per stage.
   grid), and the floor's 40 wire planes of 200 triangles as one grid of 40 quads.
 - The colours that changed in Unity (walls and floor every half second, the enemies and
   cones pulsing red, the spawners fading in) are material_overrides local to the scene,
-  which `NeonDisco` and `NeonSpawner` colour with `rr_mesh_set_albedo_color`.
+  which `NeonDisco` and `NeonSpawner` colour with `gd_set_albedo_color`.
 - The lasers are `RigidBody3D` nodes with a bounce of 1 (as Unity's physics material).
   Their TrailRenderer is 8 pieces that `NeonLaser` lays along the way the laser came,
   through its bounces, 20 m back.
 - Unity's NavMesh was one flat rectangle, so the enemies head straight for the player
   (`CharacterBody3D`, sliding along the walls) and keep off each other.
-- The slow motion at the end and the pause use `rr_set_time_scale`. The settings (music
+- The slow motion at the end and the pause use `gd_set_time_scale`. The settings (music
   and sound volume, rumble) are kept in the saved game `NEONLEAGUE`.
 - Left out: the online leaderboard, the ASCII mode, the screen resolution, the
   post-processing.

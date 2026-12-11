@@ -27,10 +27,10 @@ typedef struct {
  * is only right while both have the same parent. */
 static void player_car_ready(Node *self, PlayerCar *car)
 {
-    car->act_accelerate = rr_action(self->scene, "accelerate");
-    car->act_brake      = rr_action(self->scene, "brake");
-    car->act_left       = rr_action(self->scene, "steer_left");
-    car->act_right      = rr_action(self->scene, "steer_right");
+    car->act_accelerate = gd_input_action(self->scene, "accelerate");
+    car->act_brake      = gd_input_action(self->scene, "brake");
+    car->act_left       = gd_input_action(self->scene, "steer_left");
+    car->act_right      = gd_input_action(self->scene, "steer_right");
     car->start_x        = gd_get_position(self).x;
     if (car->camera != NULL) {
         car->camera_offset = gd_v3_sub(gd_get_position(car->camera), gd_get_position(self));
@@ -39,8 +39,8 @@ static void player_car_ready(Node *self, PlayerCar *car)
 
 static void player_car_update(Node *self, PlayerCar *car, float dt)
 {
-    const float pedal = rr_action_strength(car->act_accelerate) - rr_action_strength(car->act_brake);
-    const float steer = rr_action_strength(car->act_right) - rr_action_strength(car->act_left);
+    const float pedal = gd_input_get_action_strength(car->act_accelerate) - gd_input_get_action_strength(car->act_brake);
+    const float steer = gd_input_get_action_strength(car->act_right) - gd_input_get_action_strength(car->act_left);
     GdVec3      position;
 
     car->speed += (pedal != 0.0f ? pedal : -COASTING_DRAG) * car->acceleration * dt;
@@ -58,7 +58,7 @@ static void player_car_update(Node *self, PlayerCar *car, float dt)
     }
     if (car->speed_label != NULL) {
         snprintf(car->speed_text, sizeof(car->speed_text), "%d km/h", (int)(car->speed * 3.6f));
-        rr_node_set_text(car->speed_label, car->speed_text);
+        gd_set_text(car->speed_label, car->speed_text);
     }
 }
 
@@ -67,8 +67,8 @@ static void player_car_update(Node *self, PlayerCar *car, float dt)
 static void player_car_on_finish(Node *self, PlayerCar *car, Node *area)
 {
     (void)self;
-    if (area != NULL && rr_node_has_tag(area, "player")) {
-        rr_change_scene(car->menu_scene);
+    if (area != NULL && gd_is_in_group(area, "player")) {
+        gd_change_scene(car->menu_scene);
     }
 }
 

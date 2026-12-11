@@ -1,0 +1,304 @@
+[gd_scene load_steps=24 format=3]
+
+[ext_resource type="Script" path="res://tutorial/c/shooter_game.gd" id="game"]
+[ext_resource type="Script" path="res://tutorial/c/shooter_player.gd" id="player"]
+[ext_resource type="Script" path="res://tutorial/c/shooter_enemy.gd" id="enemy"]
+[ext_resource type="Script" path="res://tutorial/c/shooter_coin.gd" id="coin"]
+[ext_resource type="PackedScene" path="res://tutorial/c/bullet.tscn" id="bullet"]
+[ext_resource type="Texture2D" path="res://tutorial/assets/background.png" id="background"]
+[ext_resource type="Texture2D" path="res://tutorial/assets/ship.png" id="ship"]
+[ext_resource type="Texture2D" path="res://tutorial/assets/enemy.png" id="enemy_tex"]
+[ext_resource type="Texture2D" path="res://tutorial/assets/coin.png" id="coin_tex"]
+[ext_resource type="Texture2D" path="res://tutorial/assets/meteor.png" id="meteor"]
+[ext_resource type="AudioStream" path="res://tutorial/assets/shoot.wav" id="shoot"]
+[ext_resource type="AudioStream" path="res://tutorial/assets/explosion.wav" id="explosion"]
+[ext_resource type="AudioStream" path="res://tutorial/assets/coin.wav" id="coin_wav"]
+[ext_resource type="AudioStream" path="res://tutorial/assets/win.wav" id="win"]
+[ext_resource type="AudioStream" path="res://tutorial/assets/lose.wav" id="lose"]
+
+[sub_resource type="RectangleShape2D" id="wall_side"]
+size = Vector2(20, 480)
+
+[sub_resource type="RectangleShape2D" id="wall_end"]
+size = Vector2(680, 20)
+
+[sub_resource type="RectangleShape2D" id="ship_shape"]
+size = Vector2(50, 34)
+
+[sub_resource type="RectangleShape2D" id="enemy_shape"]
+size = Vector2(44, 38)
+
+[sub_resource type="RectangleShape2D" id="meteor_shape"]
+size = Vector2(60, 50)
+
+[sub_resource type="Gradient" id="explosion_ramp"]
+colors = PackedColorArray(1, 0.9, 0.4, 1, 1, 0.2, 0.05, 0)
+
+[sub_resource type="Gradient" id="enemy_ramp"]
+colors = PackedColorArray(1, 1, 1, 1, 1, 0.45, 0.1, 0)
+
+[sub_resource type="CircleShape2D" id="coin_shape"]
+radius = 14.0
+
+[node name="Shooter" type="Node2D" node_paths=PackedStringArray("score_label", "message_label", "restart_timer", "explosion_sound", "coin_sound", "win_sound", "lose_sound", "ship_explosion", "enemy_explosion")]
+script = ExtResource("game")
+score_label = NodePath("Hud/Score")
+message_label = NodePath("Hud/Message")
+restart_timer = NodePath("RestartTimer")
+explosion_sound = NodePath("Sounds/Explosion")
+coin_sound = NodePath("Sounds/Coin")
+win_sound = NodePath("Sounds/Win")
+lose_sound = NodePath("Sounds/Lose")
+ship_explosion = NodePath("ShipExplosion")
+enemy_explosion = NodePath("EnemyExplosion")
+restart_scene = "res://tutorial/c/shooter_c.tscn"
+
+[node name="Background" type="Sprite2D" parent="."]
+scale = Vector2(2.5, 1.875)
+texture = ExtResource("background")
+centered = false
+
+[node name="Walls" type="StaticBody2D" parent="."]
+
+[node name="Left" type="CollisionShape2D" parent="Walls"]
+position = Vector2(-10, 240)
+shape = SubResource("wall_side")
+
+[node name="Right" type="CollisionShape2D" parent="Walls"]
+position = Vector2(650, 240)
+shape = SubResource("wall_side")
+
+[node name="Top" type="CollisionShape2D" parent="Walls"]
+position = Vector2(320, -10)
+shape = SubResource("wall_end")
+
+[node name="Bottom" type="CollisionShape2D" parent="Walls"]
+position = Vector2(320, 490)
+shape = SubResource("wall_end")
+
+[node name="Meteors" type="Node2D" parent="."]
+
+[node name="Meteor1" type="StaticBody2D" parent="Meteors" groups=["meteor"]]
+position = Vector2(190, 250)
+
+[node name="Sprite" type="Sprite2D" parent="Meteors/Meteor1"]
+scale = Vector2(0.7, 0.7)
+texture = ExtResource("meteor")
+
+[node name="Shape" type="CollisionShape2D" parent="Meteors/Meteor1"]
+shape = SubResource("meteor_shape")
+
+[node name="Meteor2" type="StaticBody2D" parent="Meteors" groups=["meteor"]]
+position = Vector2(450, 250)
+
+[node name="Sprite" type="Sprite2D" parent="Meteors/Meteor2"]
+scale = Vector2(0.7, 0.7)
+texture = ExtResource("meteor")
+
+[node name="Shape" type="CollisionShape2D" parent="Meteors/Meteor2"]
+shape = SubResource("meteor_shape")
+
+[node name="Coins" type="Node2D" parent="."]
+
+[node name="Coin1" type="Area2D" parent="Coins" groups=["coin"]]
+position = Vector2(70, 210)
+script = ExtResource("coin")
+spin_speed = 2.0
+
+[node name="Sprite" type="Sprite2D" parent="Coins/Coin1"]
+texture = ExtResource("coin_tex")
+
+[node name="Shape" type="CollisionShape2D" parent="Coins/Coin1"]
+shape = SubResource("coin_shape")
+
+[node name="Coin2" type="Area2D" parent="Coins" groups=["coin"]]
+position = Vector2(320, 300)
+script = ExtResource("coin")
+spin_speed = 2.0
+
+[node name="Sprite" type="Sprite2D" parent="Coins/Coin2"]
+texture = ExtResource("coin_tex")
+
+[node name="Shape" type="CollisionShape2D" parent="Coins/Coin2"]
+shape = SubResource("coin_shape")
+
+[node name="Coin3" type="Area2D" parent="Coins" groups=["coin"]]
+position = Vector2(570, 210)
+script = ExtResource("coin")
+spin_speed = 2.0
+
+[node name="Sprite" type="Sprite2D" parent="Coins/Coin3"]
+texture = ExtResource("coin_tex")
+
+[node name="Shape" type="CollisionShape2D" parent="Coins/Coin3"]
+shape = SubResource("coin_shape")
+
+[node name="Enemies" type="Node2D" parent="."]
+
+[node name="Enemy1" type="Area2D" parent="Enemies" groups=["enemy"]]
+position = Vector2(150, 70)
+script = ExtResource("enemy")
+speed = 80.0
+patrol_range = 90.0
+
+[node name="Sprite" type="Sprite2D" parent="Enemies/Enemy1"]
+scale = Vector2(0.5, 0.5)
+texture = ExtResource("enemy_tex")
+
+[node name="Shape" type="CollisionShape2D" parent="Enemies/Enemy1"]
+shape = SubResource("enemy_shape")
+
+[node name="Enemy2" type="Area2D" parent="Enemies" groups=["enemy"]]
+position = Vector2(490, 70)
+script = ExtResource("enemy")
+speed = 110.0
+patrol_range = 90.0
+
+[node name="Sprite" type="Sprite2D" parent="Enemies/Enemy2"]
+scale = Vector2(0.5, 0.5)
+texture = ExtResource("enemy_tex")
+
+[node name="Shape" type="CollisionShape2D" parent="Enemies/Enemy2"]
+shape = SubResource("enemy_shape")
+
+[node name="Enemy3" type="Area2D" parent="Enemies" groups=["enemy"]]
+position = Vector2(250, 140)
+script = ExtResource("enemy")
+speed = 80.0
+patrol_range = 90.0
+
+[node name="Sprite" type="Sprite2D" parent="Enemies/Enemy3"]
+scale = Vector2(0.5, 0.5)
+texture = ExtResource("enemy_tex")
+
+[node name="Shape" type="CollisionShape2D" parent="Enemies/Enemy3"]
+shape = SubResource("enemy_shape")
+
+[node name="Enemy4" type="Area2D" parent="Enemies" groups=["enemy"]]
+position = Vector2(390, 140)
+script = ExtResource("enemy")
+speed = 110.0
+patrol_range = 90.0
+
+[node name="Sprite" type="Sprite2D" parent="Enemies/Enemy4"]
+scale = Vector2(0.5, 0.5)
+texture = ExtResource("enemy_tex")
+
+[node name="Shape" type="CollisionShape2D" parent="Enemies/Enemy4"]
+shape = SubResource("enemy_shape")
+
+[node name="Player" type="CharacterBody2D" parent="." node_paths=PackedStringArray("shoot_sound") groups=["player"]]
+position = Vector2(320, 420)
+script = ExtResource("player")
+speed = 260.0
+fire_delay = 0.25
+bullet_scene = ExtResource("bullet")
+bullet_scene_max = 6
+shoot_sound = NodePath("../Sounds/Shoot")
+
+[node name="Sprite" type="Sprite2D" parent="Player"]
+scale = Vector2(0.6, 0.6)
+texture = ExtResource("ship")
+
+[node name="Shape" type="CollisionShape2D" parent="Player"]
+shape = SubResource("ship_shape")
+
+[node name="ShipExplosion" type="CPUParticles2D" parent="."]
+emitting = false
+amount = 48
+lifetime = 0.9
+one_shot = true
+explosiveness = 1.0
+emission_shape = 1
+emission_sphere_radius = 12.0
+spread = 180.0
+gravity = Vector2(0, 0)
+initial_velocity_min = 50.0
+initial_velocity_max = 230.0
+scale_amount_min = 3.0
+scale_amount_max = 8.0
+color_ramp = SubResource("explosion_ramp")
+
+[node name="EnemyExplosion" type="CPUParticles2D" parent="."]
+emitting = false
+amount = 28
+lifetime = 0.5
+one_shot = true
+explosiveness = 1.0
+emission_shape = 1
+emission_sphere_radius = 8.0
+spread = 180.0
+gravity = Vector2(0, 0)
+initial_velocity_min = 40.0
+initial_velocity_max = 190.0
+scale_amount_min = 3.0
+scale_amount_max = 6.0
+color_ramp = SubResource("enemy_ramp")
+
+[node name="Sounds" type="Node" parent="."]
+
+[node name="Shoot" type="AudioStreamPlayer" parent="Sounds"]
+stream = ExtResource("shoot")
+
+[node name="Explosion" type="AudioStreamPlayer" parent="Sounds"]
+stream = ExtResource("explosion")
+
+[node name="Coin" type="AudioStreamPlayer" parent="Sounds"]
+stream = ExtResource("coin_wav")
+
+[node name="Win" type="AudioStreamPlayer" parent="Sounds"]
+stream = ExtResource("win")
+
+[node name="Lose" type="AudioStreamPlayer" parent="Sounds"]
+stream = ExtResource("lose")
+
+[node name="RestartTimer" type="Timer" parent="."]
+wait_time = 2.5
+one_shot = true
+
+[node name="Hud" type="CanvasLayer" parent="."]
+
+[node name="Score" type="Label" parent="Hud"]
+offset_left = 16.0
+offset_top = 10.0
+offset_right = 624.0
+offset_bottom = 34.0
+text = "SCORE 0   COINS 0/0"
+
+[node name="Message" type="Label" parent="Hud"]
+visible = false
+offset_left = 20.0
+offset_top = 200.0
+offset_right = 620.0
+offset_bottom = 250.0
+theme_override_font_sizes/font_size = 32
+text = "GAME OVER"
+horizontal_alignment = 1
+
+[node name="Hint" type="Label" parent="Hud"]
+offset_left = 20.0
+offset_top = 452.0
+offset_right = 620.0
+offset_bottom = 476.0
+text = "Move: WASD, arrows, stick   Fire: Space, X   Quit: Esc"
+horizontal_alignment = 1
+
+[connection signal="body_entered" from="Coins/Coin1" to="Coins/Coin1" method="_on_body_entered"]
+[connection signal="collected" from="Coins/Coin1" to="." method="_on_coin_collected"]
+[connection signal="body_entered" from="Coins/Coin2" to="Coins/Coin2" method="_on_body_entered"]
+[connection signal="collected" from="Coins/Coin2" to="." method="_on_coin_collected"]
+[connection signal="body_entered" from="Coins/Coin3" to="Coins/Coin3" method="_on_body_entered"]
+[connection signal="collected" from="Coins/Coin3" to="." method="_on_coin_collected"]
+[connection signal="area_entered" from="Enemies/Enemy1" to="Enemies/Enemy1" method="_on_area_entered"]
+[connection signal="body_entered" from="Enemies/Enemy1" to="." method="_on_enemy_body_entered"]
+[connection signal="destroyed" from="Enemies/Enemy1" to="." method="_on_enemy_destroyed"]
+[connection signal="area_entered" from="Enemies/Enemy2" to="Enemies/Enemy2" method="_on_area_entered"]
+[connection signal="body_entered" from="Enemies/Enemy2" to="." method="_on_enemy_body_entered"]
+[connection signal="destroyed" from="Enemies/Enemy2" to="." method="_on_enemy_destroyed"]
+[connection signal="area_entered" from="Enemies/Enemy3" to="Enemies/Enemy3" method="_on_area_entered"]
+[connection signal="body_entered" from="Enemies/Enemy3" to="." method="_on_enemy_body_entered"]
+[connection signal="destroyed" from="Enemies/Enemy3" to="." method="_on_enemy_destroyed"]
+[connection signal="area_entered" from="Enemies/Enemy4" to="Enemies/Enemy4" method="_on_area_entered"]
+[connection signal="body_entered" from="Enemies/Enemy4" to="." method="_on_enemy_body_entered"]
+[connection signal="destroyed" from="Enemies/Enemy4" to="." method="_on_enemy_destroyed"]
+[connection signal="timeout" from="RestartTimer" to="." method="_on_restart_timer_timeout"]

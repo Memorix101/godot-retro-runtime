@@ -2,7 +2,7 @@
  * Placeholder script: components/platform_player_3d.gd.
  *
  * The player is a CharacterBody3D and the ground is made of StaticBody3D nodes with box
- * shapes; the runtime's rr_body_move_and_slide() keeps the two apart. Coins, hazards
+ * shapes; the runtime's move_and_slide() keeps the two apart. Coins, hazards
  * and the goal are areas in the groups "coin", "hazard" and "goal"; the player's own
  * hitbox area reports them through its `area_entered` signal. Areas in the group "enemy"
  * hurt like a hazard from the side and are removed when the player lands on them.
@@ -60,7 +60,7 @@ static void show_coins(PlatformPlayer3D *p)
 {
     if (p->coin_label != NULL) {
         snprintf(p->coin_text, sizeof(p->coin_text), "COINS %d/%d", p->coins, p->coin_total);
-        rr_node_set_text(p->coin_label, p->coin_text);
+        gd_set_text(p->coin_label, p->coin_text);
     }
 }
 
@@ -79,7 +79,7 @@ typedef struct {
 /* The saved game, or an empty one if there is none yet. */
 static void read_save(PlatformSave *save)
 {
-    if (!rr_save_read(SAVE_NAME, save, sizeof(*save)) || save->magic != SAVE_MAGIC) {
+    if (!gd_save_read(SAVE_NAME, save, sizeof(*save)) || save->magic != SAVE_MAGIC) {
         const PlatformSave empty = { SAVE_MAGIC, { 0.0f, 0.0f, 0.0f, 0.0f } };
         *save = empty;
     }
@@ -96,22 +96,21 @@ static void show_status(PlatformPlayer3D *p)
             snprintf(p->status_text, sizeof(p->status_text), "LIVES %d  TIME %d.%d", p->lives,
                      now / 10, now % 10);
         }
-        rr_node_set_text(p->status_label, p->status_text);
+        gd_set_text(p->status_label, p->status_text);
     }
 }
 
 /* Gives the mesh of an area a size at once; a tween brings it back to 1 afterwards. */
 static void pop(Node *area, GdVec3 size, int trans, float seconds)
 {
-    const GdVec3 one = GD_V3_ONE;
-    Node        *mesh = rr_node_child(area, NULL);
+    Node *mesh = gd_next_child(area, NULL);
 
     while (mesh != NULL && mesh->type != RR_NODE_MESH) {
-        mesh = rr_node_child(area, mesh);
+        mesh = gd_next_child(area, mesh);
     }
     if (mesh != NULL) {
         gd_set_basis(mesh, gd_basis_from_scale(size));
-        rr_tween_property(mesh, RR_TWEEN_SCALE, &one.x, seconds, 0.0f, trans, RR_EASE_OUT);
+        gd_tween_scale(mesh, GD_V3_ONE, seconds, 0.0f, trans, GD_EASE_OUT);
     }
 }
 
@@ -119,19 +118,19 @@ static void platform_player_3d_ready(Node *self, PlatformPlayer3D *p)
 {
     Node *n = NULL;
 
-    p->act_left   = rr_action(self->scene, "move_left");
-    p->act_right  = rr_action(self->scene, "move_right");
-    p->act_up     = rr_action(self->scene, "move_up");
-    p->act_down   = rr_action(self->scene, "move_down");
-    p->act_jump   = rr_action(self->scene, "jump");
-    p->act_cancel = rr_action(self->scene, "ui_cancel");
+    p->act_left   = gd_input_action(self->scene, "move_left");
+    p->act_right  = gd_input_action(self->scene, "move_right");
+    p->act_up     = gd_input_action(self->scene, "move_up");
+    p->act_down   = gd_input_action(self->scene, "move_down");
+    p->act_jump   = gd_input_action(self->scene, "jump");
+    p->act_cancel = gd_input_action(self->scene, "ui_cancel");
     /* The camera follows through the local transforms of both nodes, so the player and
      * the camera must have the same parent. */
     p->start = gd_get_position(self);
     if (p->camera != NULL) {
         p->camera_offset = gd_v3_sub(gd_get_position(p->camera), p->start);
     }
-    while ((n = rr_scene_find_tagged(self->scene, "coin", n)) != NULL) {
+    while ((n = gd_next_node_in_group(self->scene, "coin", n)) != NULL) {
         p->coin_total++;
     }
     show_coins(p);
@@ -150,18 +149,18 @@ static void platform_player_3d_ready(Node *self, PlatformPlayer3D *p)
 
 static void platform_player_3d_update(Node *self, PlatformPlayer3D *p, float dt)
 {
-    const bool on_ground = rr_body_is_on_floor(self);
+    const bool on_ground = gd_is_on_floor(self);
     GdVec2     stick;
     float      length;
 
-    if (rr_action_pressed(p->act_cancel)) {
-        rr_change_scene(p->menu_scene);
+    if (gd_input_is_action_just_pressed(p->act_cancel)) {
+        gd_change_scene(p->menu_scene);
         return;
     }
     if (p->hit_hazard || gd_get_position(self).y < p->fall_limit) {
         /* Back to the last checkpoint after a hazard or a fall, with one life less. */
         if (--p->lives <= 0) {
-            rr_change_scene(p->menu_scene);
+            gd_change_scene(p->menu_scene);
             return;
         }
         gd_set_position(self, p->start);
@@ -186,9 +185,9 @@ static void platform_player_3d_update(Node *self, PlatformPlayer3D *p, float dt)
     if (p->velocity.y <= 0.0f) {
         p->thrown = false;
     }
-    if (on_ground && rr_action_pressed(p->act_jump)) {
+    if (on_ground && gd_input_is_action_just_pressed(p->act_jump)) {
         p->velocity.y = p->jump_speed;
-    } else if (!p->thrown && p->velocity.y > 0.4f * p->jump_speed && !rr_action_down(p->act_jump)) {
+    } else if (!p->thrown && p->velocity.y > 0.4f * p->jump_speed && !gd_input_is_action_pressed(p->act_jump)) {
         p->velocity.y = 0.4f * p->jump_speed; /* letting go of the button cuts a jump short */
     }
     p->velocity.y -= p->gravity * dt;
@@ -197,11 +196,11 @@ static void platform_player_3d_update(Node *self, PlatformPlayer3D *p, float dt)
     if (p->anim != NULL) {
         /* The clip follows what the player does. Starting a clip rewinds it, so only
          * a change of clip is passed on. */
-        const char *clip = !rr_body_is_on_floor(self) ? (p->velocity.y > 0.0f ? "jump" : "fall")
+        const char *clip = !gd_is_on_floor(self) ? (p->velocity.y > 0.0f ? "jump" : "fall")
                                                       : (length > 0.01f ? "walk" : "idle");
-        const char *current = rr_anim_current(p->anim);
+        const char *current = gd_anim_get_current_animation(p->anim);
         if (current == NULL || strcmp(current, clip) != 0) {
-            rr_anim_play(p->anim, clip);
+            gd_anim_play(p->anim, clip);
         }
     }
     if (p->shadow_ray != NULL && p->shadow != NULL) {
@@ -226,68 +225,68 @@ static void platform_player_3d_on_area(Node *self, PlatformPlayer3D *p, Node *ar
     if (area == NULL || !gd_get_visible(area)) {
         return; /* a coin that was collected before */
     }
-    if (rr_node_has_tag(area, "coin")) {
-        Node *anim = rr_node_child(area, NULL);
+    if (gd_is_in_group(area, "coin")) {
+        Node *anim = gd_next_child(area, NULL);
         while (anim != NULL && anim->type != RR_NODE_ANIMATION_PLAYER) {
-            anim = rr_node_child(area, anim);
+            anim = gd_next_child(area, anim);
         }
         if (anim != NULL) {
             /* The coin's own "collect" clip shows it off and hides it at the end. That
              * clip being the current one also marks the coin as taken. */
-            const char *current = rr_anim_current(anim);
+            const char *current = gd_anim_get_current_animation(anim);
             if (current != NULL && strcmp(current, "collect") == 0) {
                 return;
             }
-            rr_anim_play(anim, "collect");
+            gd_anim_play(anim, "collect");
         } else {
             gd_hide(area);
         }
         if (p->coin_burst != NULL) {
             /* One particle system serves all coins: put it where the coin is and fire it. */
             gd_set_position(p->coin_burst, gd_v3_add(gd_get_global_position(area), gd_v3(0.0f, 0.3f, 0.0f)));
-            rr_particles_restart(p->coin_burst);
+            gd_restart(p->coin_burst);
         }
         p->coins++;
         show_coins(p);
         if (p->coin_sound != NULL) {
-            rr_audio_play(p->coin_sound);
+            gd_play(p->coin_sound);
         }
-    } else if (rr_node_has_tag(area, "enemy")) {
+    } else if (gd_is_in_group(area, "enemy")) {
         /* Coming down on it from above squashes it; any other touch hurts. */
         if (p->velocity.y < 0.0f && gd_get_global_position(self).y > gd_get_global_position(area).y + 0.25f) {
             if (p->coin_burst != NULL) {
                 gd_set_position(p->coin_burst, gd_v3_add(gd_get_global_position(area), gd_v3(0.0f, 0.3f, 0.0f)));
-                rr_particles_restart(p->coin_burst);
+                gd_restart(p->coin_burst);
             }
             if (p->coin_sound != NULL) {
-                rr_audio_play(p->coin_sound);
+                gd_play(p->coin_sound);
             }
-            rr_queue_free(area);
+            gd_queue_free(area);
             p->velocity.y = 0.7f * p->jump_speed; /* and bounces the player up */
             p->thrown     = true;
         } else {
             p->hit_hazard = true;
         }
-    } else if (rr_node_has_tag(area, "checkpoint")) {
+    } else if (gd_is_in_group(area, "checkpoint")) {
         /* From now on a fall leads back here. */
         p->start = gd_v3_add(gd_get_global_position(area), gd_v3(0.0f, 0.1f, 0.0f));
-        pop(area, gd_v3(1.6f, 1.6f, 1.6f), RR_TRANS_BACK, 0.4f);
-    } else if (rr_node_has_tag(area, "spring")) {
+        pop(area, gd_v3(1.6f, 1.6f, 1.6f), GD_TRANS_BACK, 0.4f);
+    } else if (gd_is_in_group(area, "spring")) {
         /* Pressed flat, it throws the player up and swings back. */
         p->velocity.y = 1.7f * p->jump_speed;
         p->thrown     = true;
-        pop(area, gd_v3(1.2f, 0.3f, 1.2f), RR_TRANS_ELASTIC, 0.6f);
-    } else if (rr_node_has_tag(area, "hazard")) {
+        pop(area, gd_v3(1.2f, 0.3f, 1.2f), GD_TRANS_ELASTIC, 0.6f);
+    } else if (gd_is_in_group(area, "hazard")) {
         p->hit_hazard = true;
-    } else if (rr_node_has_tag(area, "goal")) {
+    } else if (gd_is_in_group(area, "goal")) {
         if (p->best <= 0.0f || p->time < p->best) {
             /* The times of the other levels stay as they are. */
             PlatformSave save;
             read_save(&save);
             save.best[p->level] = p->time;
-            rr_save_write(SAVE_NAME, &save, sizeof(save));
+            gd_save_write(SAVE_NAME, &save, sizeof(save));
         }
-        rr_change_scene(p->menu_scene);
+        gd_change_scene(p->menu_scene);
     }
 }
 
@@ -336,11 +335,11 @@ static void crumble_platform_on_body(Node *self, CrumblePlatform *c, Node *body)
 {
     /* The area also sees the platform itself, which is a body too. */
     if (body != NULL && body->type == RR_NODE_CHARACTER_BODY && !c->falling &&
-        rr_timer_is_stopped(c->fall_timer)) {
+        gd_timer_is_stopped(c->fall_timer)) {
         /* It sags a little first, as a warning. */
         const GdVec3 sag = gd_v3_sub(c->home, gd_v3(0.0f, 0.12f, 0.0f));
-        rr_tween_property(self, RR_TWEEN_POSITION, &sag.x, 0.3f, 0.0f, RR_TRANS_BOUNCE, RR_EASE_OUT);
-        rr_timer_start(c->fall_timer, 0.0f);
+        gd_tween_position(self, sag, 0.3f, 0.0f, GD_TRANS_BOUNCE, GD_EASE_OUT);
+        gd_timer_start(c->fall_timer, 0.0f);
     }
 }
 
@@ -348,13 +347,13 @@ static void crumble_platform_on_fall(Node *self, CrumblePlatform *c)
 {
     const GdVec3 down = gd_v3_sub(c->home, gd_v3(0.0f, c->drop, 0.0f));
     c->falling = true;
-    rr_tween_property(self, RR_TWEEN_POSITION, &down.x, 1.0f, 0.0f, RR_TRANS_QUAD, RR_EASE_IN);
-    rr_timer_start(c->return_timer, 0.0f);
+    gd_tween_position(self, down, 1.0f, 0.0f, GD_TRANS_QUAD, GD_EASE_IN);
+    gd_timer_start(c->return_timer, 0.0f);
 }
 
 static void crumble_platform_on_return(Node *self, CrumblePlatform *c)
 {
-    rr_tween_kill(self);
+    gd_tween_kill(self);
     gd_set_position(self, c->home);
     c->falling = false;
 }

@@ -14,9 +14,11 @@
  *   - the properties and methods of Node, Node3D and Node2D, and those of other nodes that
  *     take or return such a value
  *
- * The methods of the other nodes (Timer, AnimationPlayer, AudioStreamPlayer, RayCast,
- * CharacterBody, buttons, ...) and of Input are in rr_scene.h, named after Godot's too:
- * timer.start() is rr_timer_start(timer, 0.0f).
+ *   - the methods of the other nodes (Timer, AnimationPlayer, AudioStreamPlayer, RayCast,
+ *     CharacterBody, buttons, ...), of Input and of the scene tree
+ *
+ * A component needs nothing but this file and rr_component.h. rr_scene.h, which it is
+ * built on, is the runtime's side.
  *
  * The functions do what the Godot functions of the same names do. Hand written components
  * and the C that the GDScript translator writes (addons/retro_runtime/translator/) both
@@ -621,10 +623,162 @@ void  gd_stop(Node *n);
 void gd_set_emitting(Node *n, bool emitting);
 void gd_restart(Node *n);
 
+/* CharacterBody, after move_and_slide(). */
+bool gd_is_on_floor(Node *n);
+bool gd_is_on_wall(Node *n);
+bool gd_is_on_ceiling(Node *n);
+
+/* ShapeCast3D: get_closest_collision_safe_fraction() and its unsafe twin; 1 if nothing
+ * is in the way. */
+float gd_get_closest_collision_safe_fraction(Node *n);
+float gd_get_closest_collision_unsafe_fraction(Node *n);
+
+/* Path3D and Path2D: curve.get_baked_length(). The progress of a PathFollow is the
+ * `value` of its node. */
+float gd_path_get_length(Node *path);
+
+/* --- nodes with methods of the same names ------------------------------------------------
+ * Godot has play(), stop() and start() on several nodes. The audio players have them as
+ * gd_play() and gd_stop() above; the others carry their node in the name. */
+
+/* AnimationPlayer: play(clip), stop(), is_playing(), current_animation (NULL if none),
+ * speed_scale and playback_default_blend_time. */
+void        gd_anim_play(Node *player, const char *clip);
+void        gd_anim_stop(Node *player);
+bool        gd_anim_is_playing(Node *player);
+const char *gd_anim_get_current_animation(Node *player);
+void        gd_anim_set_speed_scale(Node *player, float speed);
+float       gd_anim_get_speed_scale(Node *player);
+void        gd_anim_set_blend_time(Node *player, float seconds);
+
+/* AnimatedSprite2D and 3D: play(animation), stop(), is_playing(), animation, flip_h and
+ * flip_v. */
+void        gd_sprite_play(Node *sprite, const char *animation);
+void        gd_sprite_stop(Node *sprite);
+bool        gd_sprite_is_playing(Node *sprite);
+const char *gd_sprite_get_animation(Node *sprite);
+void        gd_set_flip_h(Node *sprite, bool flip);
+void        gd_set_flip_v(Node *sprite, bool flip);
+
+/* Timer: start(time_sec) (0 keeps the wait time of the inspector), stop(), is_stopped()
+ * and time_left. */
+void  gd_timer_start(Node *timer, float wait_time);
+void  gd_timer_stop(Node *timer);
+bool  gd_timer_is_stopped(Node *timer);
+float gd_timer_get_time_left(Node *timer);
+
+/* Tweens: create_tween().tween_property(node, "position", to, duration) with
+ * set_delay(), set_trans() and set_ease() in one call. The property goes from the value
+ * it has when the delay is over to `to`. false if all tweens of the scene are busy.
+ * gd_tween_value is for the `value` of a ProgressBar or the progress of a PathFollow.
+ * gd_tween_kill stops all tweens of a node where they are. */
+enum {
+    GD_TRANS_LINEAR = RR_TRANS_LINEAR, GD_TRANS_SINE = RR_TRANS_SINE, GD_TRANS_QUINT = RR_TRANS_QUINT,
+    GD_TRANS_QUART = RR_TRANS_QUART, GD_TRANS_QUAD = RR_TRANS_QUAD, GD_TRANS_EXPO = RR_TRANS_EXPO,
+    GD_TRANS_ELASTIC = RR_TRANS_ELASTIC, GD_TRANS_CUBIC = RR_TRANS_CUBIC, GD_TRANS_CIRC = RR_TRANS_CIRC,
+    GD_TRANS_BOUNCE = RR_TRANS_BOUNCE, GD_TRANS_BACK = RR_TRANS_BACK
+};
+enum { GD_EASE_IN = RR_EASE_IN, GD_EASE_OUT = RR_EASE_OUT, GD_EASE_IN_OUT = RR_EASE_IN_OUT, GD_EASE_OUT_IN = RR_EASE_OUT_IN };
+
+bool gd_tween_position(Node *n, GdVec3 to, float duration, float delay, int trans, int ease);
+bool gd_tween_scale(Node *n, GdVec3 to, float duration, float delay, int trans, int ease);
+bool gd_tween_rotation_2d(Node *n, float to, float duration, float delay, int trans, int ease);
+bool gd_tween_value(Node *n, float to, float duration, float delay, int trans, int ease);
+bool gd_tween_is_running(Node *n);
+void gd_tween_kill(Node *n);
+
+/* --- controls --------------------------------------------------------------------------- */
+
+/* `text` of a Label, Button, Label3D or RichTextLabel. The string is not copied and must
+ * stay valid. */
+void gd_set_text(Node *n, const char *text);
+
+/* BaseButton: disabled, button_pressed; Control.grab_focus(); ScrollContainer's
+ * scroll_horizontal and scroll_vertical as one vector. */
+void   gd_set_disabled(Node *button, bool disabled);
+bool   gd_is_disabled(Node *button);
+void   gd_set_pressed(Node *button, bool pressed);
+bool   gd_is_pressed(Node *button);
+void   gd_grab_focus(Node *control);
+GdVec2 gd_get_scroll(Node *scroll);
+void   gd_set_scroll(Node *scroll, GdVec2 v);
+
+/* --- the tree and the game -------------------------------------------------------------- */
+
+/* scene.instantiate(): the next unused instance of an exported PackedScene, put into the
+ * tree; NULL if all of them are in use, or `packed` is NULL. queue_free(): out of the
+ * tree at the end of the frame; nothing happens for NULL. See rr_instantiate. */
+Node *gd_instantiate(const RRPackedScene *packed);
+void  gd_queue_free(Node *n);
+
+/* The children of a node one after the other: NULL as `after` gives the first, and NULL
+ * comes back after the last.
+ *     Node *child = NULL;
+ *     while ((child = gd_next_child(n, child)) != NULL) { ... } */
+Node *gd_next_child(Node *n, const Node *after);
+
+/* The component `type` of a node, or NULL if the node is NULL or has no such script. */
+void *gd_component_or_null(Node *node, const char *type);
+
+/* emit_signal(): calls the handlers that are connected to the signal in the editor; `arg`
+ * goes to ON_SIGNAL_NODE handlers and may be NULL. call(): the handler `method` of the
+ * node's own script, false if it has none. */
+void gd_emit_signal(Node *source, const char *signal, Node *arg);
+bool gd_call(Node *n, const char *method, Node *arg);
+
+/* What Godot reaches through get_tree() or a singleton takes the tree: `self->scene`.
+ *
+ * get_tree().get_nodes_in_group(), one node after the other, as gd_next_child. An
+ * autoload by its name, NULL if there is none. change_scene_to_file() with the name of
+ * the scene, and quit(). */
+Node *gd_next_node_in_group(RRScene *tree, const char *group, const Node *after);
+Node *gd_get_autoload(RRScene *tree, const char *name);
+void  gd_change_scene(const char *name);
+void  gd_quit(void);
+
+/* Engine.time_scale */
+void  gd_set_time_scale(float scale);
+float gd_get_time_scale(void);
+
+/* tr(), TranslationServer.set_locale() and get_locale(). */
+const char *gd_tr(const RRScene *tree, const char *key);
+void        gd_set_locale(RRScene *tree, const char *locale);
+const char *gd_get_locale(void);
+
+/* AudioServer: get_bus_index() (-1 if there is none of that name),
+ * set_bus_volume_linear(), get_bus_volume_linear(), set_bus_mute(), is_bus_mute(). */
+int   gd_audio_get_bus_index(const RRScene *tree, const char *name);
+void  gd_audio_set_bus_volume_linear(RRScene *tree, int bus, float volume);
+float gd_audio_get_bus_volume_linear(const RRScene *tree, int bus);
+void  gd_audio_set_bus_mute(RRScene *tree, int bus, bool mute);
+bool  gd_audio_is_bus_mute(const RRScene *tree, int bus);
+
+/* Environment.background_color of the scene, and Camera2D.reset_smoothing() of its
+ * camera. */
+void gd_set_background_color(RRScene *tree, GdColor c);
+void gd_camera2d_reset_smoothing(RRScene *tree);
+
+/* Saved games are not Godot's FileAccess: a named block of bytes, see rr_save_write. */
+bool gd_save_write(const char *name, const void *data, uint32_t size);
+bool gd_save_read(const char *name, void *data, uint32_t size);
+
 /* --- Input ------------------------------------------------------------------------------ */
 
-/* Input.get_axis() and Input.get_vector() with action ids from rr_action(). The vector is
- * never longer than 1. */
+/* An action of the input map is named once, in the ready handler, and asked for by the
+ * id that gives:
+ *     c->act_jump = gd_input_action(self->scene, "jump");
+ *     if (gd_input_is_action_just_pressed(c->act_jump)) { ... }
+ * Input.is_action_pressed(), is_action_just_pressed(), get_action_strength(),
+ * start_joy_vibration() and stop_joy_vibration(). */
+static inline int gd_input_action(const RRScene *tree, const char *name) { return rr_action(tree, name); }
+static inline bool gd_input_is_action_pressed(int action) { return rr_action_down(action); }
+static inline bool gd_input_is_action_just_pressed(int action) { return rr_action_pressed(action); }
+static inline float gd_input_get_action_strength(int action) { return rr_action_strength(action); }
+static inline void gd_input_start_joy_vibration(float weak, float strong, float seconds) { rr_input_vibrate(weak, strong, seconds); }
+static inline void gd_input_stop_joy_vibration(void) { rr_input_stop_vibration(); }
+
+/* Input.get_axis() and Input.get_vector() with such ids. The vector is never longer than
+ * 1. */
 float  gd_input_get_axis(int negative, int positive);
 GdVec2 gd_input_get_vector(int negative_x, int positive_x, int negative_y, int positive_y);
 

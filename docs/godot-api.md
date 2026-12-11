@@ -1,9 +1,12 @@
 # Godot's API in C
 
 A component in C can be written the way the script would be written in GDScript.
-`runtime/core/gd_api.h` has Godot's value types and the properties and methods of its nodes
-under their own names, with the prefix `gd_`. A script is carried over line by line; no
-component has to reach into a node's matrix.
+`runtime/core/gd_api.h` has Godot's value types, the properties and methods of its nodes,
+Input and the scene tree under their own names, with the prefix `gd_`. A script is carried
+over line by line; no component has to reach into a node's matrix, and none calls the
+runtime's own `rr_` functions (`runtime/core/rr_scene.h`), which `gd_api.h` is built on.
+The registration block of a component (`runtime/core/rr_component.h`) is all that keeps
+the other prefix.
 
 ```gdscript
 # GDScript
@@ -22,7 +25,7 @@ gd_set_position(self, gd_v3(target.origin.x, height, target.origin.z + c->distan
 gd_look_at(self, target.origin, GD_V3_UP);
 ```
 
-`runtime/game/airplane.c` is written this way: its camera follows the plane with
+The demos in `runtime/game/` are written this way. In `airplane.c` the camera follows the plane with
 `gd_look_at`, the plane is turned with `gd_set_rotation_degrees` and the bullets fly with
 `gd_translate`.
 
@@ -112,13 +115,43 @@ does in Godot. An exported node that may be left empty is tested first.
 `get_collision_normal`, `force_raycast_update`; audio players `play`, `stop`, `playing`,
 `volume_db`, `pitch_scale`; particles `emitting`, `restart`.
 
-**Input.** `gd_input_get_axis`, `gd_input_get_vector`, with the action ids of `rr_action`.
+CharacterBody also `is_on_floor`, `is_on_wall`, `is_on_ceiling`; ShapeCast
+`get_closest_collision_safe_fraction` and `..._unsafe_fraction`; a path's length as
+`gd_path_get_length`.
 
-Everything else a component calls is in `runtime/core/rr_scene.h`, and is named after
-Godot's methods as well: `timer.start()` is `rr_timer_start(timer, 0.0f)`,
-`anim.play("run")` is `rr_anim_play(anim, "run")`, `queue_free()` is `rr_queue_free(self)`,
-`scene.instantiate()` is `rr_instantiate(scene)`,
-`Input.is_action_just_pressed()` is `rr_action_pressed(id)`.
+**Nodes whose methods share a name.** Godot has `play()`, `stop()` and `start()` on
+several nodes. The audio players have them as `gd_play` and `gd_stop`; the others carry
+their node in the name:
+
+- AnimationPlayer: `gd_anim_play(anim, "run")`, `gd_anim_stop`, `gd_anim_is_playing`,
+  `gd_anim_get_current_animation`, `gd_anim_set_speed_scale`, `gd_anim_get_speed_scale`,
+  `gd_anim_set_blend_time`.
+- AnimatedSprite: `gd_sprite_play`, `gd_sprite_stop`, `gd_sprite_is_playing`,
+  `gd_sprite_get_animation`, `gd_set_flip_h`, `gd_set_flip_v`.
+- Timer: `gd_timer_start(timer, 0.0f)` (0 keeps the wait time of the inspector),
+  `gd_timer_stop`, `gd_timer_is_stopped`, `gd_timer_get_time_left`.
+- Tweens: `gd_tween_position`, `gd_tween_scale`, `gd_tween_rotation_2d`, `gd_tween_value`
+  (each with duration, delay, `GD_TRANS_...` and `GD_EASE_...`), `gd_tween_is_running`,
+  `gd_tween_kill`.
+
+**Controls.** `gd_set_text`, `gd_set_disabled`, `gd_is_disabled`, `gd_set_pressed`,
+`gd_is_pressed`, `gd_grab_focus`, `gd_get_scroll`, `gd_set_scroll`.
+
+**The tree.** `gd_instantiate(scene)`, `gd_queue_free(self)`, `gd_next_child` (a loop over
+the children), `gd_component_or_null`, `gd_emit_signal`, `gd_call`.
+
+**What Godot reaches through `get_tree()` or a singleton** takes the tree, which is
+`self->scene`, where it needs one: `gd_next_node_in_group` (a loop over a group),
+`gd_get_autoload`, `gd_change_scene`, `gd_quit`, `gd_set_time_scale`, `gd_get_time_scale`,
+`gd_tr`, `gd_set_locale`, `gd_get_locale`, `gd_audio_get_bus_index`,
+`gd_audio_set_bus_volume_linear`, `gd_audio_get_bus_volume_linear`,
+`gd_audio_set_bus_mute`, `gd_audio_is_bus_mute`, `gd_set_background_color`,
+`gd_camera2d_reset_smoothing`, and the saved games `gd_save_write` and `gd_save_read`.
+
+**Input.** An action is named once, in the ready handler, and asked for by its id:
+`c->act_jump = gd_input_action(self->scene, "jump")`. `gd_input_is_action_pressed`,
+`gd_input_is_action_just_pressed`, `gd_input_get_action_strength`, `gd_input_get_axis`,
+`gd_input_get_vector`, `gd_input_start_joy_vibration`, `gd_input_stop_joy_vibration`.
 
 ## Where Godot does something else
 

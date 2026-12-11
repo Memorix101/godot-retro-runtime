@@ -20,10 +20,10 @@ typedef struct {
 
 static void ship_2d_ready(Node *self, Ship2D *ship)
 {
-    ship->act_left   = rr_action(self->scene, "steer_left");
-    ship->act_right  = rr_action(self->scene, "steer_right");
-    ship->act_fire   = rr_action(self->scene, "jump");
-    ship->act_cancel = rr_action(self->scene, "ui_cancel");
+    ship->act_left   = gd_input_action(self->scene, "steer_left");
+    ship->act_right  = gd_input_action(self->scene, "steer_right");
+    ship->act_fire   = gd_input_action(self->scene, "jump");
+    ship->act_cancel = gd_input_action(self->scene, "ui_cancel");
 }
 
 static void ship_2d_update(Node *self, Ship2D *ship, float dt)
@@ -34,18 +34,18 @@ static void ship_2d_update(Node *self, Ship2D *ship, float dt)
     position.x = gd_clampf(position.x + steer * ship->speed * dt, SCREEN_MARGIN, (float)RR_SCREEN_WIDTH - SCREEN_MARGIN);
     gd_set_position_2d(self, position);
 
-    if (rr_action_pressed(ship->act_fire)) {
+    if (gd_input_is_action_just_pressed(ship->act_fire)) {
         /* NULL if all bullets are in the air. */
-        Node *bullet = rr_instantiate(ship->bullet_scene);
+        Node *bullet = gd_instantiate(ship->bullet_scene);
         if (bullet != NULL) {
             gd_set_position_2d(bullet, gd_v2(position.x, position.y - 30.0f));
         }
     }
 
     /* Back to the menu on cancel, or when the last target is gone. */
-    if (rr_action_pressed(ship->act_cancel) ||
-        rr_scene_find_tagged(self->scene, "target", NULL) == NULL) {
-        rr_change_scene(ship->menu_scene);
+    if (gd_input_is_action_just_pressed(ship->act_cancel) ||
+        gd_get_first_node_in_group(self, "target") == NULL) {
+        gd_change_scene(ship->menu_scene);
     }
 }
 
@@ -68,16 +68,16 @@ static void bullet_2d_update(Node *self, Bullet2D *bullet, float dt)
 {
     gd_translate_2d(self, gd_v2(0.0f, -bullet->speed * dt));
     if (gd_get_position_2d(self).y < -20.0f) {
-        rr_queue_free(self);
+        gd_queue_free(self);
     }
 }
 
 static void bullet_2d_on_area_entered(Node *self, Bullet2D *bullet, Node *other)
 {
     (void)bullet;
-    if (rr_node_has_tag(other, "target")) {
-        rr_queue_free(other);
-        rr_queue_free(self);
+    if (gd_is_in_group(other, "target")) {
+        gd_queue_free(other);
+        gd_queue_free(self);
     }
 }
 

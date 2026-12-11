@@ -760,6 +760,153 @@ void gd_force_raycast_update(Node *n)
     rr_raycast_force_update(n);
 }
 
+bool gd_is_on_floor(Node *n)   { NEED(n, "is_on_floor");   return rr_body_is_on_floor(n); }
+bool gd_is_on_wall(Node *n)    { NEED(n, "is_on_wall");    return rr_body_is_on_wall(n); }
+bool gd_is_on_ceiling(Node *n) { NEED(n, "is_on_ceiling"); return rr_body_is_on_ceiling(n); }
+
+float gd_get_closest_collision_safe_fraction(Node *n)
+{
+    NEED(n, "get_closest_collision_safe_fraction");
+    return rr_shapecast_get_safe_fraction(n);
+}
+
+float gd_get_closest_collision_unsafe_fraction(Node *n)
+{
+    NEED(n, "get_closest_collision_unsafe_fraction");
+    return rr_shapecast_get_unsafe_fraction(n);
+}
+
+float gd_path_get_length(Node *path) { NEED(path, "get_baked_length"); return rr_path_get_length(path); }
+
+void gd_anim_play(Node *player, const char *clip)  { NEED(player, "play"); rr_anim_play(player, clip); }
+void gd_anim_stop(Node *player)                    { NEED(player, "stop"); rr_anim_stop(player); }
+bool gd_anim_is_playing(Node *player)              { NEED(player, "is_playing"); return rr_anim_playing(player); }
+void gd_anim_set_speed_scale(Node *player, float speed) { NEED(player, "speed_scale"); rr_anim_set_speed_scale(player, speed); }
+float gd_anim_get_speed_scale(Node *player)        { NEED(player, "speed_scale"); return rr_anim_get_speed_scale(player); }
+void gd_anim_set_blend_time(Node *player, float seconds) { NEED(player, "playback_default_blend_time"); rr_anim_set_blend_time(player, seconds); }
+
+const char *gd_anim_get_current_animation(Node *player)
+{
+    NEED(player, "current_animation");
+    return rr_anim_current(player);
+}
+
+void gd_sprite_play(Node *sprite, const char *animation) { NEED(sprite, "play"); rr_sprite_play(sprite, animation); }
+void gd_sprite_stop(Node *sprite)        { NEED(sprite, "stop"); rr_sprite_stop(sprite); }
+bool gd_sprite_is_playing(Node *sprite)  { NEED(sprite, "is_playing"); return rr_sprite_is_playing(sprite); }
+void gd_set_flip_h(Node *sprite, bool flip) { NEED(sprite, "flip_h"); rr_sprite_set_flip_h(sprite, flip); }
+void gd_set_flip_v(Node *sprite, bool flip) { NEED(sprite, "flip_v"); rr_sprite_set_flip_v(sprite, flip); }
+
+const char *gd_sprite_get_animation(Node *sprite)
+{
+    NEED(sprite, "animation");
+    return rr_sprite_animation(sprite);
+}
+
+void  gd_timer_start(Node *timer, float wait_time) { NEED(timer, "start"); rr_timer_start(timer, wait_time); }
+void  gd_timer_stop(Node *timer)          { NEED(timer, "stop"); rr_timer_stop(timer); }
+bool  gd_timer_is_stopped(Node *timer)    { NEED(timer, "is_stopped"); return rr_timer_is_stopped(timer); }
+float gd_timer_get_time_left(Node *timer) { NEED(timer, "time_left"); return rr_timer_time_left(timer); }
+
+bool gd_tween_position(Node *n, GdVec3 to, float duration, float delay, int trans, int ease)
+{
+    NEED(n, "tween_property");
+    return rr_tween_property(n, RR_TWEEN_POSITION, &to.x, duration, delay, trans, ease);
+}
+
+bool gd_tween_scale(Node *n, GdVec3 to, float duration, float delay, int trans, int ease)
+{
+    NEED(n, "tween_property");
+    return rr_tween_property(n, RR_TWEEN_SCALE, &to.x, duration, delay, trans, ease);
+}
+
+bool gd_tween_rotation_2d(Node *n, float to, float duration, float delay, int trans, int ease)
+{
+    NEED(n, "tween_property");
+    return rr_tween_property(n, RR_TWEEN_ROTATION_2D, &to, duration, delay, trans, ease);
+}
+
+bool gd_tween_value(Node *n, float to, float duration, float delay, int trans, int ease)
+{
+    NEED(n, "tween_property");
+    return rr_tween_property(n, RR_TWEEN_VALUE, &to, duration, delay, trans, ease);
+}
+
+bool gd_tween_is_running(Node *n) { NEED(n, "is_running"); return rr_tween_is_running(n); }
+void gd_tween_kill(Node *n)       { NEED(n, "kill"); rr_tween_kill(n); }
+
+void gd_set_text(Node *n, const char *text) { NEED(n, "text"); rr_node_set_text(n, text); }
+
+void gd_set_disabled(Node *button, bool disabled) { NEED(button, "disabled"); rr_button_set_disabled(button, disabled); }
+bool gd_is_disabled(Node *button)                 { NEED(button, "disabled"); return rr_button_is_disabled(button); }
+void gd_set_pressed(Node *button, bool pressed)   { NEED(button, "button_pressed"); rr_button_set_pressed(button, pressed); }
+bool gd_is_pressed(Node *button)                  { NEED(button, "button_pressed"); return rr_button_is_pressed(button); }
+void gd_grab_focus(Node *control)                 { NEED(control, "grab_focus"); rr_control_grab_focus(control); }
+
+GdVec2 gd_get_scroll(Node *scroll)
+{
+    GdVec2 v;
+    NEED(scroll, "scroll_horizontal");
+    rr_scroll_get(scroll, &v.x, &v.y);
+    return v;
+}
+
+void gd_set_scroll(Node *scroll, GdVec2 v)
+{
+    NEED(scroll, "scroll_horizontal");
+    rr_scroll_set(scroll, v.x, v.y);
+}
+
+Node *gd_instantiate(const RRPackedScene *packed) { return rr_instantiate(packed); }
+void  gd_queue_free(Node *n)                      { rr_queue_free(n); }
+
+Node *gd_next_child(Node *n, const Node *after)
+{
+    NEED(n, "get_children");
+    return rr_node_child(n, after);
+}
+
+void *gd_component_or_null(Node *node, const char *type) { return rr_node_component(node, type); }
+
+void gd_emit_signal(Node *source, const char *signal, Node *arg)
+{
+    NEED(source, "emit_signal");
+    rr_emit(source, signal, arg);
+}
+
+bool gd_call(Node *n, const char *method, Node *arg)
+{
+    NEED(n, "call");
+    return rr_node_call(n, method, arg);
+}
+
+Node *gd_next_node_in_group(RRScene *tree, const char *group, const Node *after)
+{
+    return rr_scene_find_tagged(tree, group, after);
+}
+
+Node *gd_get_autoload(RRScene *tree, const char *name) { return rr_autoload(tree, name); }
+void  gd_change_scene(const char *name)                { rr_change_scene(name); }
+void  gd_quit(void)                                    { rr_quit(); }
+void  gd_set_time_scale(float scale)                   { rr_set_time_scale(scale); }
+float gd_get_time_scale(void)                          { return rr_get_time_scale(); }
+
+const char *gd_tr(const RRScene *tree, const char *key)            { return rr_tr(tree, key); }
+void        gd_set_locale(RRScene *tree, const char *locale) { rr_set_locale(tree, locale); }
+const char *gd_get_locale(void)                              { return rr_get_locale(); }
+
+int   gd_audio_get_bus_index(const RRScene *tree, const char *name)                { return rr_audio_bus_index(tree, name); }
+void  gd_audio_set_bus_volume_linear(RRScene *tree, int bus, float volume)   { rr_audio_bus_set_volume(tree, bus, volume); }
+float gd_audio_get_bus_volume_linear(const RRScene *tree, int bus)                 { return rr_audio_bus_get_volume(tree, bus); }
+void  gd_audio_set_bus_mute(RRScene *tree, int bus, bool mute)               { rr_audio_bus_set_mute(tree, bus, mute); }
+bool  gd_audio_is_bus_mute(const RRScene *tree, int bus)                           { return rr_audio_bus_is_mute(tree, bus); }
+
+void gd_set_background_color(RRScene *tree, GdColor c) { rr_environment_set_background_color(tree, &c.r); }
+void gd_camera2d_reset_smoothing(RRScene *tree)        { rr_camera2d_reset_smoothing(tree); }
+
+bool gd_save_write(const char *name, const void *data, uint32_t size) { return rr_save_write(name, data, size); }
+bool gd_save_read(const char *name, void *data, uint32_t size)        { return rr_save_read(name, data, size); }
+
 /* --- Input ------------------------------------------------------------------------------ */
 
 float gd_input_get_axis(int negative, int positive)

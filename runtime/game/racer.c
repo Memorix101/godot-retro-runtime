@@ -128,7 +128,7 @@ static void show(Node *label, char *buffer, size_t size, const char *text)
 {
     if (label != NULL) {
         snprintf(buffer, size, "%s", text);
-        rr_node_set_text(label, buffer);
+        gd_set_text(label, buffer);
     }
 }
 
@@ -138,29 +138,29 @@ static void race_car_ready(Node *self, RaceCar *car)
     RaceSave     save;
     const GdVec3 heading = gd_get_basis(self).z;
 
-    car->act_accel  = rr_action(self->scene, "accelerate");
-    car->act_brake  = rr_action(self->scene, "brake");
-    car->act_left   = rr_action(self->scene, "steer_left");
-    car->act_right  = rr_action(self->scene, "steer_right");
-    car->act_cancel = rr_action(self->scene, "ui_cancel");
+    car->act_accel  = gd_input_action(self->scene, "accelerate");
+    car->act_brake  = gd_input_action(self->scene, "brake");
+    car->act_left   = gd_input_action(self->scene, "steer_left");
+    car->act_right  = gd_input_action(self->scene, "steer_right");
+    car->act_cancel = gd_input_action(self->scene, "ui_cancel");
 
-    for (n = rr_node_child(car->checkpoints, NULL); n != NULL && car->cp_count < MAX_CHECKPOINTS;
-         n = rr_node_child(car->checkpoints, n)) {
+    for (n = gd_next_child(car->checkpoints, NULL); n != NULL && car->cp_count < MAX_CHECKPOINTS;
+         n = gd_next_child(car->checkpoints, n)) {
         car->cps[car->cp_count++] = n;
     }
-    for (n = rr_node_child(car->opponents, NULL); n != NULL && car->opp_count < MAX_OPPONENTS;
-         n = rr_node_child(car->opponents, n)) {
-        AiDriver *ai = (AiDriver *)rr_node_component(n, "AiDriver");
+    for (n = gd_next_child(car->opponents, NULL); n != NULL && car->opp_count < MAX_OPPONENTS;
+         n = gd_next_child(car->opponents, n)) {
+        AiDriver *ai = (AiDriver *)gd_component_or_null(n, "AiDriver");
         if (ai != NULL) {
             car->opps[car->opp_count++] = ai;
         }
     }
-    car->length    = rr_path_get_length(car->path);
+    car->length    = gd_path_get_length(car->path);
     car->yaw       = atan2f(heading.x, heading.z);
     car->place     = car->opp_count + 1;
     car->start_pos = gd_get_position(self);
     car->cam       = car->camera != NULL ? gd_get_position(car->camera) : GD_V3_ZERO;
-    if (rr_save_read(SAVE_NAME, &save, sizeof(save)) && save.magic == SAVE_MAGIC) {
+    if (gd_save_read(SAVE_NAME, &save, sizeof(save)) && save.magic == SAVE_MAGIC) {
         car->best = save.best;
     }
     if (car->best > 0.0f) {
@@ -168,9 +168,9 @@ static void race_car_ready(Node *self, RaceCar *car)
     } else {
         snprintf(car->best_text, sizeof(car->best_text), "BEST -:--.--");
     }
-    rr_node_set_text(car->best_label, car->best_text);
+    gd_set_text(car->best_label, car->best_text);
     snprintf(car->lap_text, sizeof(car->lap_text), "LAP 1/%d", (int)car->laps);
-    rr_node_set_text(car->lap_label, car->lap_text);
+    gd_set_text(car->lap_label, car->lap_text);
     show(car->message_label, car->message_text, sizeof(car->message_text), "3");
     car->count = 3;
 }
@@ -204,15 +204,15 @@ static void follow_camera(Node *self, RaceCar *car, float dt)
 static void race_car_update(Node *self, RaceCar *car, float dt)
 {
     const bool  driving = car->racing && !car->finished;
-    const float throttle = driving ? rr_action_strength(car->act_accel) : 0.0f;
-    const float braking = driving ? rr_action_strength(car->act_brake) : 0.0f;
-    const float steer = driving ? rr_action_strength(car->act_right) - rr_action_strength(car->act_left) : 0.0f;
+    const float throttle = driving ? gd_input_get_action_strength(car->act_accel) : 0.0f;
+    const float braking = driving ? gd_input_get_action_strength(car->act_brake) : 0.0f;
+    const float steer = driving ? gd_input_get_action_strength(car->act_right) - gd_input_get_action_strength(car->act_left) : 0.0f;
     const float follow = 1.0f - expf(-car->grip * dt);
     float       hx, hz, turn;
     int         i, ahead = 0;
 
-    if (rr_action_pressed(car->act_cancel)) {
-        rr_change_scene(car->menu_scene);
+    if (gd_input_is_action_just_pressed(car->act_cancel)) {
+        gd_change_scene(car->menu_scene);
         return;
     }
 
@@ -237,7 +237,7 @@ static void race_car_update(Node *self, RaceCar *car, float dt)
     car->velocity.y  = 0.0f;
     car->velocity.z += (hz * car->speed - car->velocity.z) * follow;
     gd_move_and_slide(self, &car->velocity, dt);
-    if (rr_body_is_on_wall(self)) {
+    if (gd_is_on_wall(self)) {
         /* The barrier took away the part of the velocity that went into it: what is left
          * along the heading is the speed now, a glancing touch costs little, a head-on
          * hit almost all of it. Scraping along also rubs a little off. */
@@ -267,7 +267,7 @@ static void race_car_update(Node *self, RaceCar *car, float dt)
     if (car->racing && !car->finished) {
         car->time += dt;
         format_time(car->time_text, sizeof(car->time_text), "", car->time);
-        rr_node_set_text(car->time_label, car->time_text);
+        gd_set_text(car->time_label, car->time_text);
     }
     if (!car->finished) {
         car->distance = race_distance(self, car);
@@ -279,9 +279,9 @@ static void race_car_update(Node *self, RaceCar *car, float dt)
         car->place = ahead + 1;
     }
     snprintf(car->pos_text, sizeof(car->pos_text), "POS %d/%d", car->place, car->opp_count + 1);
-    rr_node_set_text(car->pos_label, car->pos_text);
+    gd_set_text(car->pos_label, car->pos_text);
     snprintf(car->speed_text, sizeof(car->speed_text), "%d KM/H", (int)(fabsf(car->speed) * 3.6f + 0.5f));
-    rr_node_set_text(car->speed_label, car->speed_text);
+    gd_set_text(car->speed_label, car->speed_text);
 }
 
 /* The countdown Timer: 3, 2, 1, GO, then the message goes away. */
@@ -303,9 +303,9 @@ static void race_car_on_countdown(Node *self, RaceCar *car)
         fflush(stdout);
     } else {
         car->message_text[0] = '\0';
-        rr_timer_stop(car->countdown);
+        gd_timer_stop(car->countdown);
     }
-    rr_node_set_text(car->message_label, car->message_text);
+    gd_set_text(car->message_label, car->message_text);
 }
 
 /* Connected to `area_entered` of the car's hitbox: a checkpoint gate. */
@@ -334,9 +334,9 @@ static void race_car_on_gate(Node *self, RaceCar *car, Node *gate)
         if (car->best <= 0.0f || car->last_lap < car->best) {
             const RaceSave save = { SAVE_MAGIC, car->last_lap };
             car->best = car->last_lap;
-            rr_save_write(SAVE_NAME, &save, sizeof(save));
+            gd_save_write(SAVE_NAME, &save, sizeof(save));
             format_time(car->best_text, sizeof(car->best_text), "BEST ", car->best);
-            rr_node_set_text(car->best_label, car->best_text);
+            gd_set_text(car->best_label, car->best_text);
         }
         if (car->laps_done >= car->laps) {
             car->finished = true;
@@ -346,12 +346,12 @@ static void race_car_on_gate(Node *self, RaceCar *car, Node *gate)
                 car->place += ai_driver_distance(car->opps[index]) > car->distance;
             }
             snprintf(car->message_text, sizeof(car->message_text), "FINISH  P%d", car->place);
-            rr_node_set_text(car->message_label, car->message_text);
+            gd_set_text(car->message_label, car->message_text);
             printf("race: finish P%d %.2f s\n", car->place, (double)car->time);
-            rr_timer_start(car->finish_timer, 0.0f);
+            gd_timer_start(car->finish_timer, 0.0f);
         } else {
             snprintf(car->lap_text, sizeof(car->lap_text), "LAP %d/%d", car->laps_done + 1, (int)car->laps);
-            rr_node_set_text(car->lap_label, car->lap_text);
+            gd_set_text(car->lap_label, car->lap_text);
         }
         fflush(stdout);
     }
@@ -362,7 +362,7 @@ static void race_car_on_gate(Node *self, RaceCar *car, Node *gate)
 static void race_car_on_finish_timer(Node *self, RaceCar *car)
 {
     (void)self;
-    rr_change_scene(car->menu_scene);
+    gd_change_scene(car->menu_scene);
 }
 
 COMPONENT_BEGIN(RaceCar, "RaceCar")

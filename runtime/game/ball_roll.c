@@ -66,7 +66,7 @@ static void show_coins(BallRoller *b)
 {
     if (b->coin_label != NULL) {
         snprintf(b->coin_text, sizeof(b->coin_text), "COINS %d/%d", b->coins, b->coin_total);
-        rr_node_set_text(b->coin_label, b->coin_text);
+        gd_set_text(b->coin_label, b->coin_text);
     }
 }
 
@@ -83,7 +83,7 @@ static void show_status(BallRoller *b)
             snprintf(b->status_text, sizeof(b->status_text), "LIVES %d  TIME %d.%d", b->lives,
                      now / 10, now % 10);
         }
-        rr_node_set_text(b->status_label, b->status_text);
+        gd_set_text(b->status_label, b->status_text);
     }
 }
 
@@ -93,11 +93,11 @@ static void ball_roller_ready(Node *self, BallRoller *b)
     BallSave   save;
     Node      *n = NULL;
 
-    b->act_left   = rr_action(self->scene, "move_left");
-    b->act_right  = rr_action(self->scene, "move_right");
-    b->act_up     = rr_action(self->scene, "move_up");
-    b->act_down   = rr_action(self->scene, "move_down");
-    b->act_cancel = rr_action(self->scene, "ui_cancel");
+    b->act_left   = gd_input_action(self->scene, "move_left");
+    b->act_right  = gd_input_action(self->scene, "move_right");
+    b->act_up     = gd_input_action(self->scene, "move_up");
+    b->act_down   = gd_input_action(self->scene, "move_down");
+    b->act_cancel = gd_input_action(self->scene, "ui_cancel");
     b->start     = gd_get_position(self);
     b->distance  = 7.0f;
     b->elevation = 0.45f;
@@ -112,11 +112,11 @@ static void ball_roller_ready(Node *self, BallRoller *b)
     b->start_yaw = b->yaw;
     b->face      = b->yaw + GD_PI;
     b->spin      = gd_basis_identity();
-    while ((n = rr_scene_find_tagged(self->scene, "coin", n)) != NULL) {
+    while ((n = gd_next_node_in_group(self->scene, "coin", n)) != NULL) {
         b->coin_total++;
     }
     b->lives = game != NULL && game->start_lives > 0 ? game->start_lives : 3;
-    if (rr_save_read(SAVE_NAME, &save, sizeof(save)) && save.magic == SAVE_MAGIC) {
+    if (gd_save_read(SAVE_NAME, &save, sizeof(save)) && save.magic == SAVE_MAGIC) {
         b->best = save.best;
     }
     show_coins(b);
@@ -160,15 +160,15 @@ static void ball_roller_update(Node *self, BallRoller *b, float dt)
     GdVec2 stick;
     float  speed, blend;
 
-    if (rr_action_pressed(b->act_cancel)) {
-        rr_change_scene(b->menu_scene);
+    if (gd_input_is_action_just_pressed(b->act_cancel)) {
+        gd_change_scene(b->menu_scene);
         return;
     }
     v = gd_get_linear_velocity(self);
     if (pos.y < b->fall_limit) {
         /* Fallen off: back to the last checkpoint with one life less. */
         if (--b->lives <= 0) {
-            rr_change_scene(b->menu_scene);
+            gd_change_scene(b->menu_scene);
             return;
         }
         pos = b->start;
@@ -188,7 +188,7 @@ static void ball_roller_update(Node *self, BallRoller *b, float dt)
         v.z *= keep;
         b->done += dt;
         if (b->done > 2.5f) {
-            rr_change_scene(b->menu_scene);
+            gd_change_scene(b->menu_scene);
             return;
         }
     } else {
@@ -235,11 +235,11 @@ static void ball_roller_update(Node *self, BallRoller *b, float dt)
     if (b->anim != NULL) {
         /* The rider keeps up with the ball: the faster it rolls, the faster the walk. */
         const char *clip = speed > 0.6f ? "walk" : "idle";
-        const char *current = rr_anim_current(b->anim);
+        const char *current = gd_anim_get_current_animation(b->anim);
         if (current == NULL || strcmp(current, clip) != 0) {
-            rr_anim_play(b->anim, clip);
+            gd_anim_play(b->anim, clip);
         }
-        rr_anim_set_speed_scale(b->anim, speed > 0.6f ? gd_clampf(speed / 3.0f, 0.6f, 4.0f) : 1.0f);
+        gd_anim_set_speed_scale(b->anim, speed > 0.6f ? gd_clampf(speed / 3.0f, 0.6f, 4.0f) : 1.0f);
     }
     if (b->shadow_ray != NULL && b->shadow != NULL) {
         gd_force_raycast_update(b->shadow_ray);
@@ -259,42 +259,42 @@ static void ball_roller_on_area(Node *self, BallRoller *b, Node *area)
     if (area == NULL || !gd_get_visible(area)) {
         return;
     }
-    if (rr_node_has_tag(area, "coin")) {
-        Node *anim = rr_node_child(area, NULL);
+    if (gd_is_in_group(area, "coin")) {
+        Node *anim = gd_next_child(area, NULL);
         while (anim != NULL && anim->type != RR_NODE_ANIMATION_PLAYER) {
-            anim = rr_node_child(area, anim);
+            anim = gd_next_child(area, anim);
         }
         if (anim != NULL) {
             /* The coin's own "collect" clip shows it off and hides it at the end. That
              * clip being the current one also marks the coin as taken. */
-            const char *current = rr_anim_current(anim);
+            const char *current = gd_anim_get_current_animation(anim);
             if (current != NULL && strcmp(current, "collect") == 0) {
                 return;
             }
-            rr_anim_play(anim, "collect");
+            gd_anim_play(anim, "collect");
         } else {
             gd_hide(area);
         }
         if (b->coin_burst != NULL) {
             gd_set_position(b->coin_burst, gd_v3_add(gd_get_global_position(area), gd_v3(0.0f, 0.3f, 0.0f)));
-            rr_particles_restart(b->coin_burst);
+            gd_restart(b->coin_burst);
         }
         b->coins++;
         show_coins(b);
         if (b->coin_sound != NULL) {
-            rr_audio_play(b->coin_sound);
+            gd_play(b->coin_sound);
         }
-    } else if (rr_node_has_tag(area, "checkpoint")) {
+    } else if (gd_is_in_group(area, "checkpoint")) {
         /* From now on a fall leads back here, looking the way the ball came through. */
         b->start     = gd_v3_add(gd_get_global_position(area), gd_v3(0.0f, b->radius + 0.1f, 0.0f));
         b->start_yaw = b->yaw;
-    } else if (rr_node_has_tag(area, "goal") && b->done <= 0.0f) {
+    } else if (gd_is_in_group(area, "goal") && b->done <= 0.0f) {
         if (b->best <= 0.0f || b->time < b->best) {
             const BallSave save = { SAVE_MAGIC, b->time };
-            rr_save_write(SAVE_NAME, &save, sizeof(save));
+            gd_save_write(SAVE_NAME, &save, sizeof(save));
         }
         b->done = 0.001f;
-        rr_input_vibrate(0.4f, 0.8f, 0.3f);
+        gd_input_start_joy_vibration(0.4f, 0.8f, 0.3f);
     }
     (void)self;
 }

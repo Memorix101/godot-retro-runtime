@@ -2,7 +2,7 @@
 #ifndef GAME_STATE_H
 #define GAME_STATE_H
 
-#include "../core/rr_scene.h"
+#include "../core/gd_api.h"
 
 typedef struct {
     int32_t start_lives; /* exported */
@@ -16,7 +16,7 @@ typedef struct {
 /* The state from anywhere in the game. NULL if the project has no "Game" autoload. */
 static inline GameState *game_state(RRScene *scene)
 {
-    return (GameState *)rr_node_component(rr_autoload(scene, "Game"), "GameState");
+    return (GameState *)gd_component_or_null(gd_get_autoload(scene, "Game"), "GameState");
 }
 
 #endif

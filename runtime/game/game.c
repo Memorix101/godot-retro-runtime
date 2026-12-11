@@ -59,6 +59,11 @@ COMPONENT_DECLARE(NeonFlicker)
 COMPONENT_DECLARE(NeonMenu)
 COMPONENT_DECLARE(SpelunkyTitle)
 COMPONENT_DECLARE(SpelunkyLevel)
+COMPONENT_DECLARE(ShooterPlayer)
+COMPONENT_DECLARE(ShooterBullet)
+COMPONENT_DECLARE(ShooterEnemy)
+COMPONENT_DECLARE(ShooterCoin)
+COMPONENT_DECLARE(ShooterGame)
 
 bool game_register_components(void)
 {
@@ -118,5 +123,10 @@ bool game_register_components(void)
            rr_component_register(&NeonMenu_component) &&
            rr_component_register(&SpelunkyTitle_component) &&
            rr_component_register(&SpelunkyLevel_component) &&
+           rr_component_register(&ShooterPlayer_component) &&
+           rr_component_register(&ShooterBullet_component) &&
+           rr_component_register(&ShooterEnemy_component) &&
+           rr_component_register(&ShooterCoin_component) &&
+           rr_component_register(&ShooterGame_component) &&
            gen_register_components();
 }

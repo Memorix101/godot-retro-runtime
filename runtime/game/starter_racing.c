@@ -41,10 +41,10 @@ typedef struct {
 
 static void starter_vehicle_ready(Node *self, StarterVehicle *v)
 {
-    v->act_gas   = rr_action(self->scene, "accelerate");
-    v->act_brake = rr_action(self->scene, "brake");
-    v->act_left  = rr_action(self->scene, "steer_left");
-    v->act_right = rr_action(self->scene, "steer_right");
+    v->act_gas   = gd_input_action(self->scene, "accelerate");
+    v->act_brake = gd_input_action(self->scene, "brake");
+    v->act_left  = gd_input_action(self->scene, "steer_left");
+    v->act_right = gd_input_action(self->scene, "steer_right");
     if (v->container != NULL) {
         v->prev_position = gd_get_position(v->container);
     }
@@ -56,9 +56,9 @@ static void handle_input(Node *self, StarterVehicle *v, float dt)
 {
     GdVec3 spin, axis;
 
-    if (rr_raycast_is_colliding(v->ground)) {
-        v->input_x = rr_action_strength(v->act_right) - rr_action_strength(v->act_left);
-        v->input_z = rr_action_strength(v->act_gas) - rr_action_strength(v->act_brake);
+    if (gd_is_colliding(v->ground)) {
+        v->input_x = gd_input_get_action_strength(v->act_right) - gd_input_get_action_strength(v->act_left);
+        v->input_z = gd_input_get_action_strength(v->act_gas) - gd_input_get_action_strength(v->act_brake);
     }
     /* The container's X axis in the world: the car's basis, then its own. */
     axis = gd_basis_xform(gd_get_global_basis(self), gd_get_basis(v->container).x);
@@ -92,9 +92,9 @@ static void effect_engine(StarterVehicle *v, float dt)
         return;
     }
     volume = gd_remap(speed + throttle * 0.5f, 0.0f, 1.5f, -15.0f, -5.0f);
-    rr_audio_set_volume_db(v->engine_sound, gd_lerpf(rr_audio_get_volume_db(v->engine_sound), volume, dt * 5.0f));
+    gd_set_volume_db(v->engine_sound, gd_lerpf(gd_get_volume_db(v->engine_sound), volume, dt * 5.0f));
     pitch = gd_remap(speed, 0.0f, 1.0f, 0.5f, 3.0f) + (throttle > 0.1f ? 0.2f : 0.0f);
-    rr_audio_set_pitch_scale(v->engine_sound, gd_lerpf(rr_audio_get_pitch_scale(v->engine_sound), pitch, dt * 2.0f));
+    gd_set_pitch_scale(v->engine_sound, gd_lerpf(gd_get_pitch_scale(v->engine_sound), pitch, dt * 2.0f));
 }
 
 static void effect_body(StarterVehicle *v, float dt)
@@ -131,10 +131,10 @@ static void effect_trails(StarterVehicle *v, float dt)
     float       volume = -80.0f;
 
     if (v->trail_left != NULL) {
-        rr_particles_set_emitting(v->trail_left, emit);
+        gd_set_emitting(v->trail_left, emit);
     }
     if (v->trail_right != NULL) {
-        rr_particles_set_emitting(v->trail_right, emit);
+        gd_set_emitting(v->trail_right, emit);
     }
     if (v->screech_sound == NULL) {
         return;
@@ -142,9 +142,9 @@ static void effect_trails(StarterVehicle *v, float dt)
     if (emit) {
         volume = gd_remap(gd_clampf(drift, 0.25f, 2.0f), 0.25f, 2.0f, -10.0f, 0.0f);
     }
-    rr_audio_set_pitch_scale(v->screech_sound, gd_lerpf(rr_audio_get_pitch_scale(v->screech_sound),
+    gd_set_pitch_scale(v->screech_sound, gd_lerpf(gd_get_pitch_scale(v->screech_sound),
                                                         gd_clampf(fabsf(v->linear_speed), 1.0f, 3.0f), 0.1f));
-    rr_audio_set_volume_db(v->screech_sound, gd_lerpf(rr_audio_get_volume_db(v->screech_sound), volume, 10.0f * dt));
+    gd_set_volume_db(v->screech_sound, gd_lerpf(gd_get_volume_db(v->screech_sound), volume, 10.0f * dt));
 }
 
 static void starter_vehicle_update(Node *self, StarterVehicle *v, float dt)
@@ -168,7 +168,7 @@ static void starter_vehicle_update(Node *self, StarterVehicle *v, float dt)
 
     /* On the ground: land with a bounce of the body, and lie down the way the ground does,
      * unless it is steeper than 60 degrees against the car. */
-    if (rr_raycast_is_colliding(v->ground)) {
+    if (gd_is_colliding(v->ground)) {
         GdVec3 normal, up;
         if (!v->colliding) {
             if (v->vehicle_body != NULL) {
@@ -182,7 +182,7 @@ static void starter_vehicle_update(Node *self, StarterVehicle *v, float dt)
             lay_on_ground(self, v, normal);
         }
     }
-    v->colliding = rr_raycast_is_colliding(v->ground);
+    v->colliding = gd_is_colliding(v->ground);
 
     target_speed = v->input_z;
     if (target_speed < 0.0f && v->linear_speed > 0.01f) {
@@ -218,12 +218,12 @@ static void starter_vehicle_on_sphere(Node *self, StarterVehicle *v, Node *body)
 
     (void)self;
     (void)body;
-    if (v->vehicle_body == NULL || v->impact_sound == NULL || rr_audio_is_playing(v->impact_sound)) {
+    if (v->vehicle_body == NULL || v->impact_sound == NULL || gd_get_playing(v->impact_sound)) {
         return;
     }
     speed = fabsf(gd_v3_dot(v->linear_velocity, gd_v3_normalized(gd_get_global_basis(v->vehicle_body).z)));
-    rr_audio_set_volume_db(v->impact_sound, gd_clampf(gd_remap(speed, 0.0f, 6.0f, -20.0f, 0.0f), -20.0f, 0.0f));
-    rr_audio_play(v->impact_sound);
+    gd_set_volume_db(v->impact_sound, gd_clampf(gd_remap(speed, 0.0f, 6.0f, -20.0f, 0.0f), -20.0f, 0.0f));
+    gd_play(v->impact_sound);
 }
 
 COMPONENT_BEGIN(StarterVehicle, "StarterVehicle")
@@ -256,7 +256,7 @@ typedef struct {
 
 static void starter_view_ready(Node *self, StarterView *w)
 {
-    w->act_leave = rr_action(self->scene, "leave");
+    w->act_leave = gd_input_action(self->scene, "leave");
 }
 
 static void starter_view_update(Node *self, StarterView *w, float dt)
@@ -265,11 +265,11 @@ static void starter_view_update(Node *self, StarterView *w, float dt)
     float                 speed;
     GdVec3                position;
 
-    if (rr_action_pressed(w->act_leave) && w->menu_scene != NULL && w->menu_scene[0] != '\0') {
-        rr_change_scene(w->menu_scene);
+    if (gd_input_is_action_just_pressed(w->act_leave) && w->menu_scene != NULL && w->menu_scene[0] != '\0') {
+        gd_change_scene(w->menu_scene);
         return;
     }
-    car = w->target != NULL ? (const StarterVehicle *)rr_node_component(w->target, "StarterVehicle") : NULL;
+    car = w->target != NULL ? (const StarterVehicle *)gd_component_or_null(w->target, "StarterVehicle") : NULL;
     if (car == NULL || car->container == NULL) {
         return;
     }

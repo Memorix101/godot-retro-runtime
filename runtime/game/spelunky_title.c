@@ -167,7 +167,7 @@ static void refresh_status(SpelunkyTitle *t)
                       : (g_sp_run.character == SP_CHAR_TUNNEL_MAN) ? "TUNNEL MAN"
                       : "EXPLORER";
     snprintf(t->status_buf, sizeof(t->status_buf), "CHAR: %s", cname);
-    rr_node_set_text(t->status_label, t->status_buf);
+    gd_set_text(t->status_label, t->status_buf);
 }
 
 static void show_scores(SpelunkyTitle *t, bool show)
@@ -185,8 +185,8 @@ static void show_scores(SpelunkyTitle *t, bool show)
                  "PLAYS: %d   DEATHS: %d   WINS: %d",
                  (int)s->top_money, sec / 60, sec % 60, (int)s->most_kills, (int)s->most_saves,
                  (int)s->plays, (int)s->deaths, (int)s->wins);
-        rr_node_set_text(t->highscore_label, t->hs_buf);
-        rr_control_grab_focus(t->btn_close_scores);
+        gd_set_text(t->highscore_label, t->hs_buf);
+        gd_grab_focus(t->btn_close_scores);
     }
 }
 
@@ -225,18 +225,18 @@ static void spelunky_title_ready(Node *self, SpelunkyTitle *t)
     t->world.sfx_bombready = sp_find_child(t->audio_node, "sfx_bombready");
     t->world.sfx_explosion = sp_find_child(t->audio_node, "sfx_explosion");
 
-    t->act_left   = rr_action(self->scene, "sp_left");
-    t->act_right  = rr_action(self->scene, "sp_right");
-    t->act_up     = rr_action(self->scene, "sp_up");
-    t->act_down   = rr_action(self->scene, "sp_down");
-    t->act_jump   = rr_action(self->scene, "sp_jump");
-    t->act_whip   = rr_action(self->scene, "sp_whip");
-    t->act_bomb   = rr_action(self->scene, "sp_bomb");
-    t->act_rope   = rr_action(self->scene, "sp_rope");
-    t->act_run    = rr_action(self->scene, "sp_run");
-    t->act_pay    = rr_action(self->scene, "sp_pay");
-    t->act_pause  = rr_action(self->scene, "sp_pause");
-    t->act_accept = rr_action(self->scene, "sp_accept");
+    t->act_left   = gd_input_action(self->scene, "sp_left");
+    t->act_right  = gd_input_action(self->scene, "sp_right");
+    t->act_up     = gd_input_action(self->scene, "sp_up");
+    t->act_down   = gd_input_action(self->scene, "sp_down");
+    t->act_jump   = gd_input_action(self->scene, "sp_jump");
+    t->act_whip   = gd_input_action(self->scene, "sp_whip");
+    t->act_bomb   = gd_input_action(self->scene, "sp_bomb");
+    t->act_rope   = gd_input_action(self->scene, "sp_rope");
+    t->act_run    = gd_input_action(self->scene, "sp_run");
+    t->act_pay    = gd_input_action(self->scene, "sp_pay");
+    t->act_pause  = gd_input_action(self->scene, "sp_pause");
+    t->act_accept = gd_input_action(self->scene, "sp_accept");
 
     sp_pools_setup(&t->world,
                    t->slot_16a_scene, t->slot_16a_scene_max,
@@ -254,9 +254,9 @@ static void spelunky_title_ready(Node *self, SpelunkyTitle *t)
     if (g_sp_run.show_intro) {
         t->intro_stage = 0;
         t->intro_timer = 0;
-        rr_node_set_text(t->intro_line1, g_intro1[sp_rand_range(&t->world, 0, 7)]);
-        rr_node_set_text(t->intro_line2, g_intro2[sp_rand_range(&t->world, 0, 7)]);
-        rr_node_set_text(t->intro_line3, g_intro3[sp_rand_range(&t->world, 0, 7)]);
+        gd_set_text(t->intro_line1, g_intro1[sp_rand_range(&t->world, 0, 7)]);
+        gd_set_text(t->intro_line2, g_intro2[sp_rand_range(&t->world, 0, 7)]);
+        gd_set_text(t->intro_line3, g_intro3[sp_rand_range(&t->world, 0, 7)]);
         sp_set_visible(t->intro_panel, true);
         sp_set_visible(t->intro_line1, false);
         sp_set_visible(t->intro_line2, false);
@@ -265,14 +265,14 @@ static void spelunky_title_ready(Node *self, SpelunkyTitle *t)
         t->intro_stage = 4;
         sp_set_visible(t->intro_panel, false);
         if (t->mus_title != NULL) {
-            rr_audio_play(t->mus_title);
+            gd_play(t->mus_title);
         }
     }
 
     if (t->camera != NULL) {
         gd_set_position_2d(t->camera, gd_v2(t->world.cam_x, t->world.cam_y));
     }
-    rr_camera2d_reset_smoothing(self->scene);
+    gd_camera2d_reset_smoothing(self->scene);
 }
 
 static void start_adventure(SpelunkyTitle *t, bool tutorial)
@@ -280,7 +280,7 @@ static void start_adventure(SpelunkyTitle *t, bool tutorial)
     sp_play_sfx(t->world.sfx_click);
     g_sp_run.show_intro = false;
     sp_run_reset_new_game(tutorial);
-    rr_change_scene(t->level_scene);
+    gd_change_scene(t->level_scene);
 }
 
 static void spelunky_title_update(Node *self, SpelunkyTitle *t, float dt)
@@ -293,48 +293,48 @@ static void spelunky_title_update(Node *self, SpelunkyTitle *t, float dt)
         if (t->intro_timer > 54) sp_set_visible(t->intro_line2, true);
         if (t->intro_timer > 90) sp_set_visible(t->intro_line3, true);
         if (t->intro_timer > 220 ||
-            rr_action_pressed(t->act_accept) ||
-            rr_action_pressed(t->act_jump) ||
-            rr_action_pressed(t->act_whip) ||
-            rr_action_pressed(t->act_pause)) {
+            gd_input_is_action_just_pressed(t->act_accept) ||
+            gd_input_is_action_just_pressed(t->act_jump) ||
+            gd_input_is_action_just_pressed(t->act_whip) ||
+            gd_input_is_action_just_pressed(t->act_pause)) {
             t->intro_stage = 4;
             g_sp_run.show_intro = false;
             sp_set_visible(t->intro_panel, false);
             if (t->mus_title != NULL) {
-                rr_audio_play(t->mus_title);
+                gd_play(t->mus_title);
             }
         }
         return;
     }
 
     if (t->showing_scores) {
-        if (rr_action_pressed(t->act_pause)) {
+        if (gd_input_is_action_just_pressed(t->act_pause)) {
             show_scores(t, false);
         }
-    } else if (rr_action_pressed(t->act_pause)) {
+    } else if (gd_input_is_action_just_pressed(t->act_pause)) {
         t->paused = !t->paused;
         sp_set_visible(t->pause_panel, t->paused);
         sp_play_sfx(t->world.sfx_click);
         if (t->paused) {
-            rr_control_grab_focus(t->btn_resume);
+            gd_grab_focus(t->btn_resume);
         }
     }
 
     if (!t->paused && !t->showing_scores) {
         SpInput in;
         memset(&in, 0, sizeof(in));
-        in.left          = rr_action_down(t->act_left);
-        in.right         = rr_action_down(t->act_right);
-        in.up            = rr_action_down(t->act_up);
-        in.down          = rr_action_down(t->act_down);
-        in.jump_down     = rr_action_down(t->act_jump);
-        in.jump_pressed  = rr_action_pressed(t->act_jump);
+        in.left          = gd_input_is_action_pressed(t->act_left);
+        in.right         = gd_input_is_action_pressed(t->act_right);
+        in.up            = gd_input_is_action_pressed(t->act_up);
+        in.down          = gd_input_is_action_pressed(t->act_down);
+        in.jump_down     = gd_input_is_action_pressed(t->act_jump);
+        in.jump_pressed  = gd_input_is_action_just_pressed(t->act_jump);
         in.jump_released = !in.jump_down;
-        in.whip_pressed  = rr_action_pressed(t->act_whip);
-        in.whip_down     = rr_action_down(t->act_whip);
-        in.run_down      = rr_action_down(t->act_run);
-        in.pay_pressed   = rr_action_pressed(t->act_pay);
-        in.accept_pressed = rr_action_pressed(t->act_accept);
+        in.whip_pressed  = gd_input_is_action_just_pressed(t->act_whip);
+        in.whip_down     = gd_input_is_action_pressed(t->act_whip);
+        in.run_down      = gd_input_is_action_pressed(t->act_run);
+        in.pay_pressed   = gd_input_is_action_just_pressed(t->act_pay);
+        in.accept_pressed = gd_input_is_action_just_pressed(t->act_accept);
 
         t->accum += dt;
         if (t->accum > SP_FIXED_DT * 2.0f) {
@@ -358,31 +358,31 @@ static void spelunky_title_update(Node *self, SpelunkyTitle *t, float dt)
                     start_adventure(t, false);
                     return;
                 } else if (ptx == 24 && pty == 12) {
-                    rr_node_set_text(t->prompt_label, "UP / ENTER: TUTORIAL CAVE");
+                    gd_set_text(t->prompt_label, "UP / ENTER: TUTORIAL CAVE");
                     if (in.up || in.accept_pressed) {
                         start_adventure(t, true);
                         return;
                     }
                 } else if (ptx == 28 && pty == 12) {
-                    rr_node_set_text(t->prompt_label, "UP / ENTER: HIGH SCORES");
+                    gd_set_text(t->prompt_label, "UP / ENTER: HIGH SCORES");
                     if (in.up || in.accept_pressed) {
                         show_scores(t, true);
                     }
                 } else if (ptx == 12 && pty == 12) {
-                    rr_node_set_text(t->prompt_label, "UP / E: SWITCH CHARACTER");
+                    gd_set_text(t->prompt_label, "UP / E: SWITCH CHARACTER");
                     if (in.up || in.pay_pressed || in.accept_pressed) {
                         g_sp_run.character = (g_sp_run.character + 1) % 3;
                         refresh_status(t);
                         sp_play_sfx(t->world.sfx_pickup);
                     }
                 } else if (ptx == 35 && pty >= 10) {
-                    rr_node_set_text(t->prompt_label, "CLIMB ROPE TO START ADVENTURE!");
+                    gd_set_text(t->prompt_label, "CLIMB ROPE TO START ADVENTURE!");
                     if (in.accept_pressed) {
                         start_adventure(t, false);
                         return;
                     }
                 } else {
-                    rr_node_set_text(t->prompt_label, "");
+                    gd_set_text(t->prompt_label, "");
                 }
             }
         }
@@ -417,7 +417,7 @@ static void on_toggle_char(Node *self, SpelunkyTitle *t)
 static void on_back_menu(Node *self, SpelunkyTitle *t)
 {
     (void)self;
-    rr_change_scene(t->menu_scene);
+    gd_change_scene(t->menu_scene);
 }
 static void on_close_scores(Node *self, SpelunkyTitle *t)
 {

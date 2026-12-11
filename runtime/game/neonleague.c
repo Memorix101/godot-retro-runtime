@@ -51,14 +51,14 @@ static void show(Node *node, bool visible)
 static void set_text(Node *label, const char *text)
 {
     if (label != NULL) {
-        rr_node_set_text(label, text);
+        gd_set_text(label, text);
     }
 }
 
 static void play(Node *player)
 {
     if (player != NULL) {
-        rr_audio_play(player);
+        gd_play(player);
     }
 }
 
@@ -93,10 +93,10 @@ static Node *owner_of(Node *area, const char *group)
     if (area == NULL) {
         return NULL;
     }
-    if (rr_node_has_tag(area, group)) {
+    if (gd_is_in_group(area, group)) {
         return area;
     }
-    if (area->parent != NULL && rr_node_has_tag(area->parent, group)) {
+    if (area->parent != NULL && gd_is_in_group(area->parent, group)) {
         return area->parent;
     }
     return NULL;
@@ -118,17 +118,17 @@ static void settings_apply(RRScene *scene)
     if (!g_settings_read) {
         NeonSettings s;
         g_settings_read = true;
-        if (rr_save_read(NEON_SETTINGS_NAME, &s, sizeof(s)) && s.magic == NEON_SETTINGS_MAGIC) {
+        if (gd_save_read(NEON_SETTINGS_NAME, &s, sizeof(s)) && s.magic == NEON_SETTINGS_MAGIC) {
             g_settings = s;
         }
     }
-    rr_audio_bus_set_volume(scene, rr_audio_bus_index(scene, "Music"), g_settings.music);
-    rr_audio_bus_set_volume(scene, rr_audio_bus_index(scene, "SFX"), g_settings.sound);
+    gd_audio_set_bus_volume_linear(scene, gd_audio_get_bus_index(scene, "Music"), g_settings.music);
+    gd_audio_set_bus_volume_linear(scene, gd_audio_get_bus_index(scene, "SFX"), g_settings.sound);
 }
 
 static void settings_save(void)
 {
-    rr_save_write(NEON_SETTINGS_NAME, &g_settings, sizeof(g_settings));
+    gd_save_write(NEON_SETTINGS_NAME, &g_settings, sizeof(g_settings));
 }
 
 /* The controls of the settings show what is set. */
@@ -141,14 +141,14 @@ static void settings_show(Node *music, Node *sound, Node *rumble)
         sound->value = g_settings.sound;
     }
     if (rumble != NULL) {
-        rr_button_set_pressed(rumble, g_settings.rumble != 0);
+        gd_set_pressed(rumble, g_settings.rumble != 0);
     }
 }
 
 static void rumble(float weak, float strong, float seconds)
 {
     if (g_settings.rumble) {
-        rr_input_vibrate(weak, strong, seconds);
+        gd_input_start_joy_vibration(weak, strong, seconds);
     }
 }
 
@@ -228,11 +228,11 @@ static void game_burst(NeonGame *g, int kind, GdVec3 at)
     g->burst_next[kind] = (g->burst_next[kind] + 1) % g->burst_count[kind];
     gd_set_position(burst, at);
     if (burst->type == RR_NODE_PARTICLES) {
-        rr_particles_restart(burst);
+        gd_restart(burst);
     }
-    while ((child = rr_node_child(burst, child)) != NULL) {
+    while ((child = gd_next_child(burst, child)) != NULL) {
         if (child->type == RR_NODE_PARTICLES) {
-            rr_particles_restart(child);
+            gd_restart(child);
         }
     }
 }
@@ -276,9 +276,9 @@ static void game_ready(Node *self, NeonGame *g)
     int   k = 0;
 
     g_game         = g;
-    g->act_pause   = rr_action(self->scene, "nl_pause");
-    g->act_restart = rr_action(self->scene, "nl_restart");
-    g->act_back    = rr_action(self->scene, "nl_back");
+    g->act_pause   = gd_input_action(self->scene, "nl_pause");
+    g->act_restart = gd_input_action(self->scene, "nl_restart");
+    g->act_back    = gd_input_action(self->scene, "nl_back");
     g->stage = 0;
     g->timer = 0.0f;
     g->intermission = true;
@@ -294,13 +294,13 @@ static void game_ready(Node *self, NeonGame *g)
     g->background_left = 1.0f;
     g->ready_time = 0.0f;
     g->wall_state = g->cone_state = "";
-    rr_set_time_scale(1.0f);
+    gd_set_time_scale(1.0f);
     settings_apply(self->scene);
     memset(g->burst_count, 0, sizeof(g->burst_count));
     memset(g->burst_next, 0, sizeof(g->burst_next));
-    while (g->bursts != NULL && (kind = rr_node_child(g->bursts, kind)) != NULL && k < BURST_KINDS) {
+    while (g->bursts != NULL && (kind = gd_next_child(g->bursts, kind)) != NULL && k < BURST_KINDS) {
         Node *copy = NULL;
-        while ((copy = rr_node_child(kind, copy)) != NULL && g->burst_count[k] < BURST_COPIES) {
+        while ((copy = gd_next_child(kind, copy)) != NULL && g->burst_count[k] < BURST_COPIES) {
             g->bursts_of[k][g->burst_count[k]++] = copy;
         }
         k++;
@@ -319,13 +319,13 @@ static void game_ready(Node *self, NeonGame *g)
 static void game_animate(Node *holder, const char *clip, float speed)
 {
     Node *child = NULL;
-    while (holder != NULL && (child = rr_node_child(holder, child)) != NULL) {
+    while (holder != NULL && (child = gd_next_child(holder, child)) != NULL) {
         if (child->type == RR_NODE_ANIMATION_PLAYER) {
-            if (clip != NULL && (rr_anim_current(child) == NULL || strcmp(rr_anim_current(child), clip) != 0 ||
-                                 !rr_anim_playing(child))) {
-                rr_anim_play(child, clip);
+            if (clip != NULL && (gd_anim_get_current_animation(child) == NULL || strcmp(gd_anim_get_current_animation(child), clip) != 0 ||
+                                 !gd_anim_is_playing(child))) {
+                gd_anim_play(child, clip);
             }
-            rr_anim_set_speed_scale(child, speed);
+            gd_anim_set_speed_scale(child, speed);
         } else {
             game_animate(child, clip, speed);
         }
@@ -354,10 +354,10 @@ static void game_pause(NeonGame *g, bool pause)
 {
     g->paused = pause;
     show(g->pause_menu, pause);
-    rr_set_time_scale(pause ? 0.0f : 1.0f);
+    gd_set_time_scale(pause ? 0.0f : 1.0f);
     if (pause) {
         settings_show(g->music_slider, g->sound_slider, g->rumble_toggle);
-        rr_control_grab_focus(g->resume_button);
+        gd_grab_focus(g->resume_button);
     } else {
         settings_save();
     }
@@ -365,9 +365,9 @@ static void game_pause(NeonGame *g, bool pause)
 
 static void game_leave(const char *scene)
 {
-    rr_set_time_scale(1.0f);
+    gd_set_time_scale(1.0f);
     settings_save();
-    rr_change_scene(scene);
+    gd_change_scene(scene);
 }
 
 static void game_update(Node *self, NeonGame *g, float dt)
@@ -378,7 +378,7 @@ static void game_update(Node *self, NeonGame *g, float dt)
     g->background_left -= dt;
     if (g->background_left <= 0.0f && g->background_time > 0.0f) {
         const float c[4] = { frand(0.0f, 0.25f), frand(0.0f, 0.25f), frand(0.0f, 0.25f), 1.0f };
-        rr_environment_set_background_color(self->scene, c);
+        gd_set_background_color(self->scene, gd_color(c[0], c[1], c[2], c[3]));
         g->background_left = g->background_time;
     }
     /* The picture at the start blinks for two seconds. */
@@ -402,14 +402,14 @@ static void game_update(Node *self, NeonGame *g, float dt)
                 printf("neonleague: game over, score %d\n", (int)g->score);
                 set_text(g->final_score, g->final_text);
             }
-        } else if (rr_action_pressed(g->act_restart)) {
+        } else if (gd_input_is_action_just_pressed(g->act_restart)) {
             game_leave(g->restart_scene);
-        } else if (rr_action_pressed(g->act_back)) {
+        } else if (gd_input_is_action_just_pressed(g->act_back)) {
             game_leave(g->title_scene);
         }
         return;
     }
-    if (rr_action_pressed(g->act_pause)) {
+    if (gd_input_is_action_just_pressed(g->act_pause)) {
         game_pause(g, !g->paused);
     }
     if (g->paused) {
@@ -495,7 +495,7 @@ static void game_on_rumble(Node *self, NeonGame *g, Node *toggle)
 {
     (void)self;
     (void)g;
-    g_settings.rumble = rr_button_is_pressed(toggle) ? 1u : 0u;
+    g_settings.rumble = gd_is_pressed(toggle) ? 1u : 0u;
 }
 
 COMPONENT_BEGIN(NeonGame, "NeonGame")
@@ -586,7 +586,7 @@ static void camera_update(Node *self, NeonCamera *c, float dt)
 
 static void camera_shake(Node *camera, float seconds)
 {
-    NeonCamera *c = camera != NULL ? (NeonCamera *)rr_node_component(camera, "NeonCamera") : NULL;
+    NeonCamera *c = camera != NULL ? (NeonCamera *)gd_component_or_null(camera, "NeonCamera") : NULL;
     if (c != NULL && seconds > c->shake_left) {
         c->shake_left = seconds;
     }
@@ -629,15 +629,15 @@ typedef struct {
 static void player_ready(Node *self, NeonPlayer *p)
 {
     RRScene *s = self->scene;
-    p->act_left  = rr_action(s, "nl_move_left");
-    p->act_right = rr_action(s, "nl_move_right");
-    p->act_up    = rr_action(s, "nl_move_up");
-    p->act_down  = rr_action(s, "nl_move_down");
-    p->aim_left  = rr_action(s, "nl_aim_left");
-    p->aim_right = rr_action(s, "nl_aim_right");
-    p->aim_up    = rr_action(s, "nl_aim_up");
-    p->aim_down  = rr_action(s, "nl_aim_down");
-    p->act_bomb  = rr_action(s, "nl_bomb");
+    p->act_left  = gd_input_action(s, "nl_move_left");
+    p->act_right = gd_input_action(s, "nl_move_right");
+    p->act_up    = gd_input_action(s, "nl_move_up");
+    p->act_down  = gd_input_action(s, "nl_move_down");
+    p->aim_left  = gd_input_action(s, "nl_aim_left");
+    p->aim_right = gd_input_action(s, "nl_aim_right");
+    p->aim_up    = gd_input_action(s, "nl_aim_up");
+    p->aim_down  = gd_input_action(s, "nl_aim_down");
+    p->act_bomb  = gd_input_action(s, "nl_bomb");
     p->fire_left = 0.0f;
     p->spawn = gd_get_position(self);
     p->respawn_in = 0.0f;
@@ -676,7 +676,7 @@ static void player_die(Node *self, NeonPlayer *p)
         /* The end: slow motion, and the game over a second (of game time) later. */
         g->over = true;
         g->over_in = 1.0f;
-        rr_set_time_scale(0.25f);
+        gd_set_time_scale(0.25f);
     } else {
         g->lives--;
         g->respawning = true;
@@ -687,7 +687,7 @@ static void player_die(Node *self, NeonPlayer *p)
 
 static void player_fire(Node *self, NeonPlayer *p, float dx, float dz)
 {
-    Node       *laser = rr_instantiate(p->laser);
+    Node       *laser = gd_instantiate(p->laser);
     const float len = sqrtf(dx * dx + dz * dz);
     GdVec3      at;
 
@@ -749,8 +749,8 @@ static void player_update(Node *self, NeonPlayer *p, float dt)
         }
     }
 
-    if (rr_action_pressed(p->act_bomb) && g->bombs > 0) {
-        Node *bomb = rr_instantiate(p->bomb);
+    if (gd_input_is_action_just_pressed(p->act_bomb) && g->bombs > 0) {
+        Node *bomb = gd_instantiate(p->bomb);
         if (bomb != NULL) {
             gd_set_position(bomb, at);
             g->bombs--;
@@ -828,7 +828,7 @@ static void enemy_die(Node *self, NeonEnemy *e, bool killed)
         }
         rumble(0.5f, 0.5f, 0.2f);
     }
-    rr_queue_free(self);
+    gd_queue_free(self);
 }
 
 static void enemy_update(Node *self, NeonEnemy *e, float dt)
@@ -860,7 +860,7 @@ static void enemy_update(Node *self, NeonEnemy *e, float dt)
         }
     }
     /* Keep off the others, as Unity's agents avoided each other. */
-    while ((other = rr_scene_find_tagged(self->scene, "enemy", other)) != NULL) {
+    while ((other = gd_next_node_in_group(self->scene, "enemy", other)) != NULL) {
         GdVec3 theirs;
         float  ox, oz, dist;
         if (other == self || (other->flags & RR_NODE_FLAG_FREE)) {
@@ -906,7 +906,7 @@ static NeonEnemy *enemy_of(Node *area, Node **owner)
     if (owner != NULL) {
         *owner = node;
     }
-    return node != NULL ? (NeonEnemy *)rr_node_component(node, "NeonEnemy") : NULL;
+    return node != NULL ? (NeonEnemy *)gd_component_or_null(node, "NeonEnemy") : NULL;
 }
 
 COMPONENT_BEGIN(NeonEnemy, "NeonEnemy")
@@ -955,7 +955,7 @@ static void laser_ready(Node *self, NeonLaser *l)
     l->point_count = 0;
     l->piece_count = 0;
     show(l->ball, true);
-    while (l->trail != NULL && (child = rr_node_child(l->trail, child)) != NULL && l->piece_count < TRAIL_PIECES) {
+    while (l->trail != NULL && (child = gd_next_child(l->trail, child)) != NULL && l->piece_count < TRAIL_PIECES) {
         if (child->type == RR_NODE_MESH) {
             show(child, false);
             l->pieces[l->piece_count++] = child;
@@ -1070,7 +1070,7 @@ static void laser_update(Node *self, NeonLaser *l, float dt)
     if (l->done) {
         l->fade -= dt;
         if (l->fade <= 0.0f) {
-            rr_queue_free(self);
+            gd_queue_free(self);
             return;
         }
         gd_set_linear_velocity(self, GD_V3_ZERO);
@@ -1108,14 +1108,14 @@ static void laser_on_hit(Node *self, NeonLaser *l, Node *area)
         enemy_die(enemy_node, enemy, true);
         laser_end(self, l, true);
     } else if ((player = owner_of(area, "player")) != NULL) {
-        NeonPlayer *p = (NeonPlayer *)rr_node_component(player, "NeonPlayer");
+        NeonPlayer *p = (NeonPlayer *)gd_component_or_null(player, "NeonPlayer");
         if (p != NULL && !p->dead) {
             player_die(player, p);
             laser_end(self, l, true);
         }
     } else if ((other = owner_of(area, "laser")) != NULL) {
         /* Two lasers end each other, unless the other one has already ended. */
-        NeonLaser *o = (NeonLaser *)rr_node_component(other, "NeonLaser");
+        NeonLaser *o = (NeonLaser *)gd_component_or_null(other, "NeonLaser");
         if (o != NULL && !o->done) {
             laser_end(self, l, true);
         }
@@ -1161,7 +1161,7 @@ static void bomb_update(Node *self, NeonBomb *b, float dt)
         b->t = 1.0f;
     }
     if (b->t <= 0.0f) {
-        rr_queue_free(self);
+        gd_queue_free(self);
         return;
     }
     set_scale(self, gd_clampf(b->t, 0.001f, 1.0f) * b->size);
@@ -1217,7 +1217,7 @@ static void spawner_update(Node *self, NeonSpawner *s, float dt)
         gd_set_albedo_color(s->preview, gd_color(1.0f, 1.0f, 1.0f, gd_clampf(s->time / g->spawn_interval, 0.0f, 1.0f)));
     }
     if (s->time >= g->spawn_interval && !g->intermission) {
-        Node *enemy = rr_instantiate(g->enemy);
+        Node *enemy = gd_instantiate(g->enemy);
         if (enemy != NULL) {
             /* Where the spawner is in the world, at the player's height. */
             GdVec3 at = gd_get_global_position(self);
@@ -1307,7 +1307,7 @@ static void flicker_update(Node *self, NeonFlicker *f, float dt)
         return;
     }
     /* Unscaled: the game over shows while the game runs slowly. */
-    f->shown += rr_get_time_scale() > 0.0f ? dt / rr_get_time_scale() : 0.0f;
+    f->shown += gd_get_time_scale() > 0.0f ? dt / gd_get_time_scale() : 0.0f;
     if (f->colors) {
         c.r = frand(0.0f, 1.0f);
         c.g = frand(0.0f, 1.0f);
@@ -1354,13 +1354,13 @@ static void menu_page(NeonMenu *m, Node *page, Node *focus)
     show(m->main_menu, page == m->main_menu);
     show(m->options, page == m->options);
     show(m->credits, page == m->credits);
-    rr_control_grab_focus(focus);
+    gd_grab_focus(focus);
 }
 
 static void menu_ready(Node *self, NeonMenu *m)
 {
     g_game = NULL;
-    rr_set_time_scale(1.0f);
+    gd_set_time_scale(1.0f);
     settings_apply(self->scene);
     settings_show(m->music_slider, m->sound_slider, m->rumble_toggle);
     m->background_left = 0.0f;
@@ -1372,7 +1372,7 @@ static void menu_update(Node *self, NeonMenu *m, float dt)
     m->background_left -= dt;
     if (m->background_left <= 0.0f && m->background_time > 0.0f) {
         const float c[4] = { frand(0.0f, 0.25f), frand(0.0f, 0.25f), frand(0.0f, 0.25f), 1.0f };
-        rr_environment_set_background_color(self->scene, c);
+        gd_set_background_color(self->scene, gd_color(c[0], c[1], c[2], c[3]));
         m->background_left = m->background_time;
     }
 }
@@ -1381,7 +1381,7 @@ static void menu_on_play(Node *self, NeonMenu *m)
 {
     (void)self;
     settings_save();
-    rr_change_scene(m->game_scene);
+    gd_change_scene(m->game_scene);
 }
 
 static void menu_on_options(Node *self, NeonMenu *m)
@@ -1408,7 +1408,7 @@ static void menu_on_exit(Node *self, NeonMenu *m)
 {
     (void)self;
     settings_save();
-    rr_change_scene(m->exit_scene);
+    gd_change_scene(m->exit_scene);
 }
 
 static void menu_on_music(Node *self, NeonMenu *m, Node *slider)
@@ -1429,7 +1429,7 @@ static void menu_on_rumble(Node *self, NeonMenu *m, Node *toggle)
 {
     (void)self;
     (void)m;
-    g_settings.rumble = rr_button_is_pressed(toggle) ? 1u : 0u;
+    g_settings.rumble = gd_is_pressed(toggle) ? 1u : 0u;
     rumble(0.5f, 0.5f, 0.2f);
 }
 

@@ -88,19 +88,19 @@ static void feature_test_update(Node *self, FeatureTest *test, float dt)
     if (test->done) {
         /* The checks are over: something to look at, until the player leaves. */
         test->follower_loop->value += 2.0f * dt;
-        if (rr_action_pressed(test->act_cancel)) {
+        if (gd_input_is_action_just_pressed(test->act_cancel)) {
             game->from_menu = false;
-            rr_change_scene("main_menu");
+            gd_change_scene("main_menu");
         }
         return;
     }
     test->frame++;
     /* A capsule walks up a ramp that is turned by 30 degrees; a ball falls on a pad. */
     if (test->frame == 1) {
-        test->result     = rr_scene_find_tagged(self->scene, "result", NULL);
-        test->act_cancel = rr_action(self->scene, "ui_cancel");
-        test->walker         = rr_scene_find_tagged(self->scene, "walker", NULL);
-        test->ball           = rr_scene_find_tagged(self->scene, "ball", NULL);
+        test->result     = gd_get_first_node_in_group(self, "result");
+        test->act_cancel = gd_input_action(self->scene, "ui_cancel");
+        test->walker         = gd_get_first_node_in_group(self, "walker");
+        test->ball           = gd_get_first_node_in_group(self, "ball");
         test->walker_start_x = gd_get_position(test->walker).x;
     }
     {
@@ -120,11 +120,8 @@ static void feature_test_update(Node *self, FeatureTest *test, float dt)
         test->bar->value           = 75.0f;
         {
             const GdVec3 to = gd_v3(4.0f, 0.0f, 0.0f);
-            const float  full = 100.0f;
-            rr_tween_property(test->tween_target, RR_TWEEN_POSITION, &to.x, 0.25f, 0.0f,
-                              RR_TRANS_QUAD, RR_EASE_OUT);
-            rr_tween_property(test->bar, RR_TWEEN_VALUE, &full, 0.2f, 0.1f, RR_TRANS_LINEAR,
-                              RR_EASE_IN);
+            gd_tween_position(test->tween_target, to, 0.25f, 0.0f, GD_TRANS_QUAD, GD_EASE_OUT);
+            gd_tween_value(test->bar, 100.0f, 0.2f, 0.1f, GD_TRANS_LINEAR, GD_EASE_IN);
         }
         test->since = dt; /* the tweens are advanced by this frame time right after */
         return;
@@ -169,7 +166,7 @@ static void feature_test_update(Node *self, FeatureTest *test, float dt)
     check(test, near(v.x, -1.0f) && near(v.y, 0.0f), "Ray2D normal");
 
     /* Path3D, PathFollow3D */
-    check(test, near(rr_path_get_length(test->track), 10.0f), "Track length");
+    check(test, near(gd_path_get_length(test->track), 10.0f), "Track length");
     check(test, near(test->follower->value, 10.0f), "Follower stops at the end");
     check(test, near(gd_get_position(test->follower).x, 10.0f), "Follower position");
     check(test, near(test->follower_loop->value, 2.0f), "FollowerLoop wraps");
@@ -204,39 +201,39 @@ static void feature_test_update(Node *self, FeatureTest *test, float dt)
                         near(volume, 1.0f - fabsf(dx) / a->max_distance) && near(pan, dx / half),
               "AudioStreamPlayer2D volume and pan");
     }
-    check(test, test->beep_finished && !rr_audio_is_playing(test->beep), "finished signal");
-    check(test, rr_audio_is_playing(test->music), "music plays");
+    check(test, test->beep_finished && !gd_get_playing(test->beep), "finished signal");
+    check(test, gd_get_playing(test->music), "music plays");
     {
         /* The buses of the project's bus layout, and how fast a player plays. */
-        const int sfx = rr_audio_bus_index(self->scene, "SFX");
-        check(test, sfx > 0 && rr_audio_bus_index(self->scene, "Nope") == -1, "audio bus by name");
-        check(test, near(rr_audio_bus_get_volume(self->scene, sfx), 1.0f), "audio bus volume at the start");
-        rr_audio_bus_set_volume(self->scene, sfx, 0.25f);
-        rr_audio_bus_set_mute(self->scene, sfx, true);
-        check(test, near(rr_audio_bus_get_volume(self->scene, sfx), 0.25f) &&
-                    rr_audio_bus_is_mute(self->scene, sfx), "audio bus volume and mute");
-        rr_audio_bus_set_volume(self->scene, sfx, 1.0f);
-        rr_audio_bus_set_mute(self->scene, sfx, false);
-        check(test, near(rr_audio_get_pitch_scale(test->beep), 1.0f), "pitch scale at the start");
-        rr_audio_set_pitch_scale(test->beep, 2.0f);
-        check(test, near(rr_audio_get_pitch_scale(test->beep), 2.0f), "pitch scale");
-        rr_audio_set_pitch_scale(test->beep, 1.0f);
+        const int sfx = gd_audio_get_bus_index(self->scene, "SFX");
+        check(test, sfx > 0 && gd_audio_get_bus_index(self->scene, "Nope") == -1, "audio bus by name");
+        check(test, near(gd_audio_get_bus_volume_linear(self->scene, sfx), 1.0f), "audio bus volume at the start");
+        gd_audio_set_bus_volume_linear(self->scene, sfx, 0.25f);
+        gd_audio_set_bus_mute(self->scene, sfx, true);
+        check(test, near(gd_audio_get_bus_volume_linear(self->scene, sfx), 0.25f) &&
+                    gd_audio_is_bus_mute(self->scene, sfx), "audio bus volume and mute");
+        gd_audio_set_bus_volume_linear(self->scene, sfx, 1.0f);
+        gd_audio_set_bus_mute(self->scene, sfx, false);
+        check(test, near(gd_get_pitch_scale(test->beep), 1.0f), "pitch scale at the start");
+        gd_set_pitch_scale(test->beep, 2.0f);
+        check(test, near(gd_get_pitch_scale(test->beep), 2.0f), "pitch scale");
+        gd_set_pitch_scale(test->beep, 1.0f);
     }
     {
         /* Translations: the label's text is a key. Whatever language the machine has,
          * the checks start from English. */
         static const char not_a_key[] = "NOT_A_KEY";
-        rr_set_locale(self->scene, "en");
-        check(test, strcmp(rr_tr(self->scene, "FAREWELL"), "Goodbye") == 0, "tr of a key");
-        check(test, rr_tr(self->scene, not_a_key) == not_a_key, "tr of a text that is no key");
+        gd_set_locale(self->scene, "en");
+        check(test, strcmp(gd_tr(self->scene, "FAREWELL"), "Goodbye") == 0, "tr of a key");
+        check(test, gd_tr(self->scene, not_a_key) == not_a_key, "tr of a text that is no key");
         check(test, strcmp(test->greeting->text, "Hello") == 0, "label text is translated");
-        rr_set_locale(self->scene, "de_AT");
+        gd_set_locale(self->scene, "de_AT");
         check(test, strcmp(test->greeting->text, "Hallo") == 0 &&
-                    strcmp(rr_tr(self->scene, "FAREWELL"), "Auf Wiedersehen") == 0,
+                    strcmp(gd_tr(self->scene, "FAREWELL"), "Auf Wiedersehen") == 0,
               "locale of the same language");
-        rr_node_set_text(test->greeting, "FAREWELL");
+        gd_set_text(test->greeting, "FAREWELL");
         check(test, strcmp(test->greeting->text, "Auf Wiedersehen") == 0, "a new text is translated");
-        rr_set_locale(self->scene, "en");
+        gd_set_locale(self->scene, "en");
         check(test, strcmp(test->greeting->text, "Hello") == 0, "back to the first locale");
     }
 
@@ -246,14 +243,14 @@ static void feature_test_update(Node *self, FeatureTest *test, float dt)
           "body_entered");
 
     /* Bodies with round shapes, a rotated static box and a rigid body */
-    check(test, rr_body_is_on_floor(test->walker), "capsule stands on the ramp");
+    check(test, gd_is_on_floor(test->walker), "capsule stands on the ramp");
     check(test, gd_get_position(test->walker).x > test->walker_start_x + 0.8f, "capsule walks along the ramp");
     check(test, gd_get_position(test->walker).y > 1.6f, "capsule climbs the ramp");
     check(test, test->ball_bounced && !test->ball_sank, "rigid body bounces off the pad");
     check(test, near(gd_get_position(test->ball).x, -8.0f), "rigid body falls straight");
 
     /* Tweens */
-    check(test, near(gd_get_position(test->tween_target).x, 4.0f) && !rr_tween_is_running(test->tween_target),
+    check(test, near(gd_get_position(test->tween_target).x, 4.0f) && !gd_tween_is_running(test->tween_target),
           "tween end");
     check(test, near(test->bar->value, 100.0f), "tween of a value");
 
@@ -273,12 +270,12 @@ static void feature_test_update(Node *self, FeatureTest *test, float dt)
           "resource inside a resource");
 
     /* Saved games */
-    check(test, rr_save_write("RR_TEST", block, sizeof(block)), "save write");
-    check(test, rr_save_read("RR_TEST", back, sizeof(back)) && back[0] == block[0] && back[1] == 77u,
+    check(test, gd_save_write("RR_TEST", block, sizeof(block)), "save write");
+    check(test, gd_save_read("RR_TEST", back, sizeof(back)) && back[0] == block[0] && back[1] == 77u,
           "save read");
-    check(test, !rr_save_read("RR_TEST", back, sizeof(back) - 4), "save read with a wrong size");
-    check(test, !rr_save_read("RR_NONE", back, sizeof(back)), "save read of a missing block");
-    check(test, !rr_save_write("bad name", block, sizeof(block)), "save name is checked");
+    check(test, !gd_save_read("RR_TEST", back, sizeof(back) - 4), "save read with a wrong size");
+    check(test, !gd_save_read("RR_NONE", back, sizeof(back)), "save read of a missing block");
+    check(test, !gd_save_write("bad name", block, sizeof(block)), "save name is checked");
 
     /* Autoload: its state survives a scene change, its exports are set anew. */
     check(test, game != NULL, "autoload Game");
@@ -288,7 +285,7 @@ static void feature_test_update(Node *self, FeatureTest *test, float dt)
         game->marker_visits = game->visits;
         game->start_lives   = 99;
         if (test->failed == 0) {
-            rr_change_scene(test->self_scene);
+            gd_change_scene(test->self_scene);
             return;
         }
     } else if (game != NULL) {
@@ -306,11 +303,11 @@ static void feature_test_update(Node *self, FeatureTest *test, float dt)
     fflush(stdout);
     if (game != NULL && game->from_menu) {
         if (test->result != NULL) {
-            rr_node_set_text(test->result, test->report);
+            gd_set_text(test->result, test->report);
         }
         test->done = true;
     } else {
-        rr_quit();
+        gd_quit();
     }
 }
 
@@ -391,7 +388,7 @@ static void trigger_stress_update(Node *self, TriggerStress *t, float dt)
         {
             Node *ray = NULL;
             int   hits = 0, gaps = 0, rays = 0;
-            while ((ray = rr_scene_find_tagged(self->scene, "hit_ray", ray)) != NULL) {
+            while ((ray = gd_next_node_in_group(self->scene, "hit_ray", ray)) != NULL) {
                 Node        *hit = gd_get_collider(ray);
                 const GdVec3 point = gd_get_collision_point(ray);
                 const GdVec3 from = gd_get_global_position(ray);
@@ -401,7 +398,7 @@ static void trigger_stress_update(Node *self, TriggerStress *t, float dt)
                         fabsf(point.z + 19.8f) < 0.01f;
                 rays++;
             }
-            while ((ray = rr_scene_find_tagged(self->scene, "gap_ray", ray)) != NULL) {
+            while ((ray = gd_next_node_in_group(self->scene, "gap_ray", ray)) != NULL) {
                 gaps += !gd_is_colliding(ray);
             }
             printf("stress: rays %d/%d hit, %d/10 through the gaps\n", hits, rays, gaps);
@@ -462,7 +459,7 @@ static void ui_test_on_picture(Node *self, UiTest *t)
 static void ui_test_on_unlock(Node *self, UiTest *t)
 {
     (void)self;
-    rr_button_set_disabled(t->locked, false);
+    gd_set_disabled(t->locked, false);
     printf("ui: pressed Unlock\n");
 }
 
@@ -472,18 +469,18 @@ static void ui_test_on_locked(Node *self, UiTest *t)
     (void)self;
     (void)t;
     printf("ui: pressed Locked\n");
-    rr_quit();
+    gd_quit();
 }
 
 static void ui_test_on_toggled(Node *self, UiTest *t, Node *button)
 {
-    printf("ui: toggled %s %s\n", button->name, rr_button_is_pressed(button) ? "on" : "off");
+    printf("ui: toggled %s %s\n", button->name, gd_is_pressed(button) ? "on" : "off");
     if (strcmp(button->name, "Check") == 0) {
         /* The box mutes the bus of the sound, the switch plays it faster when it is off. */
-        rr_audio_bus_set_mute(self->scene, rr_audio_bus_index(self->scene, "SFX"),
-                              rr_button_is_pressed(button));
+        gd_audio_set_bus_mute(self->scene, gd_audio_get_bus_index(self->scene, "SFX"),
+                              gd_is_pressed(button));
     } else {
-        rr_audio_set_pitch_scale(t->engine, rr_button_is_pressed(button) ? 1.0f : 1.5f);
+        gd_set_pitch_scale(t->engine, gd_is_pressed(button) ? 1.0f : 1.5f);
     }
 }
 
@@ -492,7 +489,7 @@ static void ui_test_on_value_changed(Node *self, UiTest *t, Node *slider)
 {
     (void)t;
     printf("ui: value %s %.2f\n", slider->name, (double)slider->value);
-    rr_audio_bus_set_volume(self->scene, rr_audio_bus_index(self->scene, "SFX"), slider->value / 10.0f);
+    gd_audio_set_bus_volume_linear(self->scene, gd_audio_get_bus_index(self->scene, "SFX"), slider->value / 10.0f);
 }
 
 COMPONENT_BEGIN(UiTest, "UiTest")
@@ -536,7 +533,7 @@ static void tile_test_update(Node *self, TileTest *t, float dt)
         }
         velocity.y = t->fall[i];
         gd_move_and_slide(bodies[i], &velocity, dt);
-        if (rr_body_is_on_floor(bodies[i])) {
+        if (gd_is_on_floor(bodies[i])) {
             t->fall[i] = 0.0f;
         }
     }
@@ -613,12 +610,12 @@ typedef struct {
 static void scroll_test_update(Node *self, ScrollTest *t, float dt)
 {
     static float bottom;
-    float        h, v;
+    float        v;
 
     (void)self;
     (void)dt;
     t->frame++;
-    rr_scroll_get(t->list, &h, &v);
+    v = gd_get_scroll(t->list).y;
     if (t->frame == 100) {
         bottom = v;
     } else if (t->frame == 160) {
@@ -655,7 +652,7 @@ static void anim_test_update(Node *self, AnimTest *t, float dt)
         fflush(stdout);
     }
     if (t->frame == 20) {
-        rr_anim_play(t->anim, "b");
+        gd_anim_play(t->anim, "b");
     }
     t->frame++;
 }
@@ -690,7 +687,7 @@ static void grid_test_update(Node *self, GridTest *t, float dt)
     t->fall -= 9.8f * dt;
     velocity = gd_v3(3.0f, t->fall, 0.0f);
     gd_move_and_slide(t->walker, &velocity, dt);
-    if (rr_body_is_on_floor(t->walker)) {
+    if (gd_is_on_floor(t->walker)) {
         t->fall = 0.0f;
     }
 }
@@ -724,8 +721,8 @@ static void cast_test_update(Node *self, CastTest *t, float dt)
         const GdVec3 normal = gd_get_collision_normal(casts[i]);
         /* The sum with 0 turns a negative zero into a plain one. */
         printf("cast: %s hits %s at %.1f to %.1f normal %.1f %.1f %.1f\n", casts[i]->name,
-               hit != NULL ? hit->name : "nothing", (double)rr_shapecast_get_safe_fraction(casts[i]),
-               (double)rr_shapecast_get_unsafe_fraction(casts[i]), (double)(normal.x + 0.0f),
+               hit != NULL ? hit->name : "nothing", (double)gd_get_closest_collision_safe_fraction(casts[i]),
+               (double)gd_get_closest_collision_unsafe_fraction(casts[i]), (double)(normal.x + 0.0f),
                (double)(normal.y + 0.0f), (double)(normal.z + 0.0f));
     }
     fflush(stdout);
@@ -791,7 +788,7 @@ static void concave_test_update(Node *self, ConcaveTest *t, float dt)
     velocity   = gd_v3_scale(out, 2.0f);
     velocity.y = t->fall;
     gd_move_and_slide(t->walker, &velocity, dt);
-    if (rr_body_is_on_floor(t->walker)) {
+    if (gd_is_on_floor(t->walker)) {
         t->fall = 0.0f;
     }
 }

@@ -1,7 +1,7 @@
 /* PathPatrol: moves a PathFollow node along its path at a steady speed, there and back
  * again (or round and round if the node loops). Whatever hangs below the node rides
  * along: a platform, an enemy. Placeholder script: components/path_patrol.gd. */
-#include "../core/rr_scene.h"
+#include "../core/gd_api.h"
 
 typedef struct {
     float speed; /* exported, units per second */
@@ -17,7 +17,7 @@ static void path_patrol_ready(Node *self, PathPatrol *patrol)
 
 static void path_patrol_update(Node *self, PathPatrol *patrol, float dt)
 {
-    const float length = rr_path_get_length(self->parent);
+    const float length = gd_path_get_length(self->parent);
 
     self->value += patrol->speed * patrol->direction * dt;
     if (((const RRPkgPathFollowNode *)self->data)->loop) {

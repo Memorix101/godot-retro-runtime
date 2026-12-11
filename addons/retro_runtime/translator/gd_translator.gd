@@ -665,7 +665,7 @@ func _ready_function() -> String:
 	head.append("    (void)gd_self;")
 	# The actions are known only now, after all functions.
 	for action: String in _cur.actions:
-		head.append("    gd_self->%s = rr_action(gd_node->scene, \"%s\");" % [_cur.actions[action], action.c_escape()])
+		head.append("    gd_self->%s = gd_input_action(gd_node->scene, \"%s\");" % [_cur.actions[action], action.c_escape()])
 	head.append_array(body)
 	head.append("}")
 	head.append("")
@@ -1327,17 +1327,17 @@ func _call_input(name: String, args: Array, line: int) -> Dictionary:
 	match name:
 		"get_axis":
 			if args.size() == 2:
-				return _x("(rr_action_strength(gd_self->%s) - rr_action_strength(gd_self->%s))"
+				return _x("(gd_input_get_action_strength(gd_self->%s) - gd_input_get_action_strength(gd_self->%s))"
 						% [_action(args[1]), _action(args[0])], "float")
 		"is_action_pressed":
 			if args.size() == 1:
-				return _x("rr_action_down(gd_self->%s)" % _action(args[0]), "bool")
+				return _x("gd_input_is_action_pressed(gd_self->%s)" % _action(args[0]), "bool")
 		"is_action_just_pressed":
 			if args.size() == 1:
-				return _x("rr_action_pressed(gd_self->%s)" % _action(args[0]), "bool")
+				return _x("gd_input_is_action_just_pressed(gd_self->%s)" % _action(args[0]), "bool")
 		"get_action_strength":
 			if args.size() == 1:
-				return _x("rr_action_strength(gd_self->%s)" % _action(args[0]), "float")
+				return _x("gd_input_get_action_strength(gd_self->%s)" % _action(args[0]), "float")
 		_:
 			_error(line, "Input.%s is not supported" % name)
 			return _bad()
